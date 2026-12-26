@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:mla_connect_/services/api_client.dart';
+import 'package:mla_connect_/services/api_service.dart';
 
 
 enum ProgrammeCategory {
@@ -69,8 +71,8 @@ class _MlaProgrammesPageState extends State<MlaProgrammesPage> {
   int _selectedNavIndex = 0;
   final Set<String> _completedActionIds = <String>{};
 
-  static const List<MlaProgrammeItem> _programmes = [
-    MlaProgrammeItem(
+  List<MlaProgrammeItem> _programmes = [
+    const MlaProgrammeItem(
       id: 'prog-1',
       badgeLabel: 'Outreach',
       topRightMeta: 'Dec 16 \u2022 10:00 AM',
@@ -81,7 +83,7 @@ class _MlaProgrammesPageState extends State<MlaProgrammesPage> {
       category: ProgrammeCategory.outreach,
       actionType: ProgrammeActionType.bookSlot,
     ),
-    MlaProgrammeItem(
+    const MlaProgrammeItem(
       id: 'prog-2',
       badgeLabel: 'MLALAD Work',
       topRightMeta: '\u20B945L Allocated',
@@ -93,7 +95,7 @@ class _MlaProgrammesPageState extends State<MlaProgrammesPage> {
       actionType: ProgrammeActionType.progressOnly,
       rightStatusText: 'In Progress',
     ),
-    MlaProgrammeItem(
+    const MlaProgrammeItem(
       id: 'prog-3',
       badgeLabel: 'Youth',
       topRightMeta: 'Dec 22 \u2022 9:30 AM',
@@ -106,6 +108,72 @@ class _MlaProgrammesPageState extends State<MlaProgrammesPage> {
     ),
   ];
 
+  @override
+  void initState() {
+    super.initState();
+    _loadProgrammes();
+  }
+
+  ProgrammeCategory _mapCategory(String cat) {
+    switch (cat) {
+      case 'Outreach':
+        return ProgrammeCategory.outreach;
+      case 'Development':
+        return ProgrammeCategory.development;
+      case 'Youth':
+        return ProgrammeCategory.youth;
+      default:
+        return ProgrammeCategory.all;
+    }
+  }
+
+  ProgrammeActionType _mapAction(String action) {
+    switch (action) {
+      case 'bookSlot':
+        return ProgrammeActionType.bookSlot;
+      case 'progressOnly':
+        return ProgrammeActionType.progressOnly;
+      default:
+        return ProgrammeActionType.register;
+    }
+  }
+
+  Future<void> _loadProgrammes() async {
+    try {
+      final res = await ApiService.getMlaProgrammes();
+      final list = (res['programmes'] as List<dynamic>?) ?? [];
+      if (!mounted || list.isEmpty) return;
+      final loaded = <MlaProgrammeItem>[];
+      final joined = <String>{};
+      for (final raw in list) {
+        final p = raw as Map<String, dynamic>;
+        final id = (p['_id'] ?? '').toString();
+        if (p['isParticipating'] == true) joined.add(id);
+        loaded.add(
+          MlaProgrammeItem(
+            id: id,
+            badgeLabel: (p['badgeLabel'] ?? p['category'] ?? 'Programme').toString(),
+            topRightMeta: (p['topRightMeta'] ?? '').toString(),
+            title: (p['title'] ?? '').toString(),
+            description: (p['description'] ?? '').toString(),
+            leftFooterText: (p['leftFooterText'] ?? '').toString(),
+            category: _mapCategory((p['category'] ?? '').toString()),
+            actionType: _mapAction((p['actionType'] ?? 'register').toString()),
+            rightStatusText: p['rightStatusText']?.toString(),
+          ),
+        );
+      }
+      setState(() {
+        _programmes = loaded;
+        _completedActionIds
+          ..clear()
+          ..addAll(joined);
+      });
+    } catch (_) {
+      // Fallback to local programmes
+    }
+  }
+
   List<MlaProgrammeItem> get _filteredProgrammes {
     if (_selectedCategory == ProgrammeCategory.all) {
       return _programmes;
@@ -115,7 +183,37 @@ class _MlaProgrammesPageState extends State<MlaProgrammesPage> {
         .toList();
   }
 
-  void _handleAction(BuildContext context, MlaProgrammeItem item) {
+  Future<void> _handleAction(BuildContext context, MlaProgrammeItem item) async {
+    if (!item.id.startsWith('prog-')) {
+      try {
+        final res = await ApiService.toggleProgrammeParticipation(item.id);
+        if (!mounted) return;
+        setState(() {
+          if (res['isParticipating'] == true) {
+            _completedActionIds.add(item.id);
+          } else {
+            _completedActionIds.remove(item.id);
+          }
+        });
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              (res['message'] as String?) ?? 'Updated for ${item.title}',
+            ),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
+      } on ApiException catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message), behavior: SnackBarBehavior.floating),
+        );
+        return;
+      }
+    }
+
     setState(() {
       if (_completedActionIds.contains(item.id)) {
         _completedActionIds.remove(item.id);

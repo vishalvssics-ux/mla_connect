@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mla_connect_/complaint%20details/complaint_details.dart';
 import 'package:mla_connect_/navigation/main_shell.dart';
 import 'package:mla_connect_/notification/notification_page.dart';
+import 'package:mla_connect_/services/api_service.dart';
 import 'package:mla_connect_/voice%20complaint/voice_complaint.dart';
 
 
@@ -18,6 +19,7 @@ enum ComplaintStatusFilter {
 
 class GrievanceItem {
   const GrievanceItem({
+    this.id,
     required this.ticketId,
     required this.title,
     required this.description,
@@ -25,6 +27,7 @@ class GrievanceItem {
     required this.status,
   });
 
+  final String? id;
   final String ticketId;
   final String title;
   final String description;
@@ -59,8 +62,8 @@ class _RecentComplaintsPageState extends State<RecentComplaintsPage> {
   ComplaintStatusFilter _selectedFilter = ComplaintStatusFilter.all;
   String _searchQuery = '';
 
-  static const List<GrievanceItem> _complaints = [
-    GrievanceItem(
+  List<GrievanceItem> _complaints = [
+    const GrievanceItem(
       ticketId: '#GRV-4821',
       title: 'Streetlight outage near MG Road',
       description:
@@ -68,7 +71,7 @@ class _RecentComplaintsPageState extends State<RecentComplaintsPage> {
       metaText: 'Ward Electrical Team \u2022 2h ago',
       status: ComplaintStatusFilter.inProgress,
     ),
-    GrievanceItem(
+    const GrievanceItem(
       ticketId: '#GRV-4815',
       title: 'Pothole repair near Shivaji Park',
       description:
@@ -76,7 +79,7 @@ class _RecentComplaintsPageState extends State<RecentComplaintsPage> {
       metaText: 'Awaiting inspection \u2022 Dec 08',
       status: ComplaintStatusFilter.open,
     ),
-    GrievanceItem(
+    const GrievanceItem(
       ticketId: '#GRV-4790',
       title: 'Storm drain cleaning \u2014 Gandhi Chowk',
       description:
@@ -84,7 +87,7 @@ class _RecentComplaintsPageState extends State<RecentComplaintsPage> {
       metaText: 'Sanitation Dept \u2022 Dec 06',
       status: ComplaintStatusFilter.resolved,
     ),
-    GrievanceItem(
+    const GrievanceItem(
       ticketId: '#GRV-4762',
       title: 'Irregular waste collection \u2014 Lane 4',
       description:
@@ -93,6 +96,49 @@ class _RecentComplaintsPageState extends State<RecentComplaintsPage> {
       status: ComplaintStatusFilter.resolved,
     ),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadComplaints();
+  }
+
+  ComplaintStatusFilter _mapStatus(String status) {
+    switch (status) {
+      case 'In Progress':
+        return ComplaintStatusFilter.inProgress;
+      case 'Resolved':
+        return ComplaintStatusFilter.resolved;
+      default:
+        return ComplaintStatusFilter.open;
+    }
+  }
+
+  Future<void> _loadComplaints() async {
+    try {
+      final res = await ApiService.getComplaints();
+      final list = (res['complaints'] as List<dynamic>?) ?? [];
+      if (!mounted || list.isEmpty) return;
+      setState(() {
+        _complaints = list.map((raw) {
+          final c = raw as Map<String, dynamic>;
+          final officer = c['assignedOfficer'] as Map<String, dynamic>?;
+          final dept = (officer?['department'] ?? 'Ward Office').toString();
+          final loc = (c['location'] ?? '').toString();
+          return GrievanceItem(
+            id: c['_id']?.toString(),
+            ticketId: (c['ticketId'] ?? '#GRV-0000').toString(),
+            title: (c['title'] ?? '').toString(),
+            description: (c['description'] ?? '').toString(),
+            metaText: loc.isNotEmpty ? '$dept \u2022 $loc' : dept,
+            status: _mapStatus((c['status'] ?? 'Open').toString()),
+          );
+        }).toList();
+      });
+    } catch (_) {
+      // Keep fallback items if offline
+    }
+  }
 
   @override
   void dispose() {
@@ -406,7 +452,7 @@ class _RecentComplaintsPageState extends State<RecentComplaintsPage> {
           MaterialPageRoute(
             builder: (_) => const ComplaintRegisterPage(),
           ),
-        ),
+        ).then((_) => _loadComplaints()),
         icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
         label: const Text(
           'File a new complaint',
@@ -437,9 +483,9 @@ class _RecentComplaintsPageState extends State<RecentComplaintsPage> {
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) => const ComplaintDetailsPage(),
+            builder: (_) => ComplaintDetailsPage(complaintId: item.id),
           ),
-        ),
+        ).then((_) => _loadComplaints()),
         borderRadius: BorderRadius.circular(14),
         child: Container(
           width: double.infinity,

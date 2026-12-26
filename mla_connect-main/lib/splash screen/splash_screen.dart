@@ -1,6 +1,8 @@
 
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:mla_connect_/navigation/main_shell.dart';
+import 'package:mla_connect_/services/api_client.dart';
 import 'package:mla_connect_/welcome%20screen/welcome_screen.dart';
 
 
@@ -27,8 +29,22 @@ class _SplashScreenState extends State<SplashScreen>
     )..repeat();
 
     // Splash screen duration
-    Timer(const Duration(seconds: 5), () {
-      Navigator.pushReplacement(context, MaterialPageRoute(builder: (context)=>WelcomeScreen()));
+    Timer(const Duration(seconds: 3), () {
+      if (!mounted) return;
+      if (ApiClient.instance.isLoggedIn) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            settings: const RouteSettings(name: MainShell.routeName),
+            builder: (context) => const MainShell(),
+          ),
+        );
+      } else {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (context) => const WelcomeScreen()),
+        );
+      }
     });
   }
 

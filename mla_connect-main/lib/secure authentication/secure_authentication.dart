@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mla_connect_/navigation/main_shell.dart';
+import 'package:mla_connect_/services/api_client.dart';
+import 'package:mla_connect_/services/api_service.dart';
 
 
 
@@ -65,6 +67,41 @@ class _SecureAuthenticationPageState extends State<SecureAuthenticationPage> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    _loadSessions();
+  }
+
+  Future<void> _loadSessions() async {
+    try {
+      final res = await ApiService.getSessions();
+      final list = (res['sessions'] as List<dynamic>?) ?? [];
+      if (!mounted || list.isEmpty) return;
+      setState(() {
+        _sessions = list.map((raw) {
+          final item = raw as Map<String, dynamic>;
+          final platform = (item['platform'] ?? 'android').toString();
+          final isCurrent = item['isCurrent'] == true;
+          final location = (item['location'] ?? 'Ward 12').toString();
+          return DeviceSession(
+            id: (item['id'] ?? item['_id'] ?? '').toString(),
+            title: (item['deviceName'] ?? 'Device').toString(),
+            subtitle: isCurrent
+                ? 'This device • Active now'
+                : '$location • Active session',
+            icon: platform == 'windows' || platform == 'web' || platform == 'macos'
+                ? Icons.laptop_windows_rounded
+                : Icons.smartphone_rounded,
+            isCurrent: isCurrent,
+          );
+        }).toList();
+      });
+    } catch (_) {
+      // Keep fallback sessions if offline
+    }
+  }
+
+  @override
   void dispose() {
     for (final c in _pinControllers) {
       c.dispose();
@@ -89,31 +126,58 @@ class _SecureAuthenticationPageState extends State<SecureAuthenticationPage> {
     );
   }
 
-  void _handlePasskeyVerify() {
-    // Hook up `local_auth` or `passkeys` package here in production
-    _showSnack('Biometric passkey verified for citizen session.');
+  Future<void> _handlePasskeyVerify() async {
+    try {
+      final res = await ApiService.verifyPasskey();
+      _showSnack(
+        (res['message'] as String?) ??
+            'Biometric passkey verified for citizen session.',
+      );
+      await _loadSessions();
+    } on ApiException catch (e) {
+      _showSnack(e.message);
+    }
   }
 
-  void _handlePinUnlock() {
+  Future<void> _handlePinUnlock() async {
     if (_enteredPin.length < 4) {
       _showSnack('Please enter your 4-digit civic PIN.');
       return;
     }
-    _showSnack('Unlocked session with civic PIN ($_enteredPin).');
+    try {
+      final res = await ApiService.verifyCivicPin(_enteredPin);
+      _showSnack(
+        (res['message'] as String?) ?? 'Unlocked session with civic PIN.',
+      );
+    } on ApiException catch (e) {
+      _showSnack(e.message);
+    }
   }
 
-  void _revokeSession(DeviceSession session) {
-    setState(() {
-      _sessions = _sessions.where((s) => s.id != session.id).toList();
-    });
-    _showSnack('Revoked session: ${session.title}');
+  Future<void> _revokeSession(DeviceSession session) async {
+    try {
+      await ApiService.revokeSession(session.id);
+      if (!mounted) return;
+      setState(() {
+        _sessions = _sessions.where((s) => s.id != session.id).toList();
+      });
+      _showSnack('Revoked session: ${session.title}');
+    } on ApiException catch (e) {
+      _showSnack(e.message);
+    }
   }
 
-  void _signOutOtherDevices() {
-    setState(() {
-      _sessions = _sessions.where((s) => s.isCurrent).toList();
-    });
-    _showSnack('Signed out of all other devices.');
+  Future<void> _signOutOtherDevices() async {
+    try {
+      await ApiService.signOutOtherDevices();
+      if (!mounted) return;
+      setState(() {
+        _sessions = _sessions.where((s) => s.isCurrent).toList();
+      });
+      _showSnack('Signed out of all other devices.');
+    } on ApiException catch (e) {
+      _showSnack(e.message);
+    }
   }
 
   @override

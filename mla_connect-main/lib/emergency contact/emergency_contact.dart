@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:mla_connect_/navigation/main_shell.dart';
+import 'package:mla_connect_/services/api_service.dart';
 
 
 class HelplineItem {
@@ -36,38 +37,82 @@ class _EmergencyContactsPageState extends State<EmergencyContactsPage> {
   static const Color _sosCardBorder = Color(0xFFF4B6B6);
   static const Color _iconTileBg = Color(0xFFE3E2FC);
 
-  static const List<HelplineItem> _helplines = [
-    HelplineItem(
+  List<HelplineItem> _helplines = [
+    const HelplineItem(
       title: 'Police Control Room',
       subtitle: '100 \u2022 24x7',
       phoneNumber: '100',
       icon: Icons.security_outlined,
     ),
-    HelplineItem(
+    const HelplineItem(
       title: 'Fire & Rescue',
       subtitle: '101 \u2022 24x7',
       phoneNumber: '101',
       icon: Icons.local_fire_department_outlined,
     ),
-    HelplineItem(
+    const HelplineItem(
       title: 'Ambulance & Medical',
       subtitle: '108 \u2022 24x7',
       phoneNumber: '108',
       icon: Icons.medical_services_outlined,
     ),
-    HelplineItem(
+    const HelplineItem(
       title: 'Water & Drain Control',
       subtitle: '1916 \u2022 Municipal',
       phoneNumber: '1916',
       icon: Icons.water_drop_outlined,
     ),
-    HelplineItem(
+    const HelplineItem(
       title: 'Ward 12 Disaster Desk',
       subtitle: '020-2550-1100',
       phoneNumber: '020-2550-1100',
       icon: Icons.support_agent_outlined,
     ),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadContacts();
+  }
+
+  IconData _iconFor(String name) {
+    switch (name) {
+      case 'security':
+        return Icons.security_outlined;
+      case 'local_fire_department':
+        return Icons.local_fire_department_outlined;
+      case 'medical_services':
+        return Icons.medical_services_outlined;
+      case 'water_drop':
+        return Icons.water_drop_outlined;
+      case 'shield':
+        return Icons.shield_outlined;
+      default:
+        return Icons.support_agent_outlined;
+    }
+  }
+
+  Future<void> _loadContacts() async {
+    try {
+      final res = await ApiService.getEmergencyContacts();
+      final list = (res['helplines'] as List<dynamic>?) ?? [];
+      if (!mounted || list.isEmpty) return;
+      setState(() {
+        _helplines = list.map((raw) {
+          final c = raw as Map<String, dynamic>;
+          return HelplineItem(
+            title: (c['title'] ?? '').toString(),
+            subtitle: (c['subtitle'] ?? '').toString(),
+            phoneNumber: (c['phoneNumber'] ?? '').toString(),
+            icon: _iconFor((c['icon'] ?? '').toString()),
+          );
+        }).toList();
+      });
+    } catch (_) {
+      // Keep fallback helplines
+    }
+  }
 
   void _triggerCall(BuildContext context, String label, String number) {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();

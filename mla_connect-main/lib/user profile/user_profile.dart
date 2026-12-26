@@ -3,6 +3,8 @@ import 'package:mla_connect_/logout%20page/logout_page.dart';
 import 'package:mla_connect_/navigation/main_shell.dart';
 import 'package:mla_connect_/notification/notification_page.dart';
 import 'package:mla_connect_/secure%20authentication/secure_authentication.dart';
+import 'package:mla_connect_/services/api_client.dart';
+import 'package:mla_connect_/services/api_service.dart';
 import 'package:mla_connect_/user%20management/user_management.dart';
 
 
@@ -25,9 +27,64 @@ class _UserProfilePageState extends State<UserProfilePage> {
   static const Color _textSecondary = Color(0xFF6B7280);
   static const Color _dangerRed = Color(0xFFC61D1D);
 
+  String _fullName = 'Ananya Deshmukh';
+  String _citizenId = 'NS-20491';
   String _phone = '+91 98201 44120';
   String _email = 'ananya@ward12.in';
   String _wardLocation = 'Ward 12 \u2014 Shivaji Nagar';
+  int _complaintsCount = 4;
+  int _resolvedCount = 2;
+  int _schemesCount = 1;
+
+  @override
+  void initState() {
+    super.initState();
+    _hydrateFromCache();
+    _loadProfile();
+  }
+
+  void _hydrateFromCache() {
+    final cached = ApiClient.instance.currentUser;
+    if (cached != null) {
+      _fullName = (cached['fullName'] ?? _fullName).toString();
+      _citizenId = (cached['citizenId'] ?? _citizenId).toString();
+      _phone = (cached['mobile'] ?? _phone).toString();
+      _email = (cached['email'] ?? _email).toString();
+      _wardLocation = (cached['ward'] ?? _wardLocation).toString();
+    }
+  }
+
+  Future<void> _loadProfile() async {
+    try {
+      final res = await ApiService.getProfile();
+      if (!mounted) return;
+      final user = res['user'] as Map<String, dynamic>?;
+      final stats = res['stats'] as Map<String, dynamic>?;
+      setState(() {
+        if (user != null) {
+          _fullName = (user['fullName'] ?? _fullName).toString();
+          _citizenId = (user['citizenId'] ?? _citizenId).toString();
+          _phone = (user['mobile'] ?? _phone).toString();
+          _email = (user['email'] ?? _email).toString();
+          _wardLocation = (user['ward'] ?? _wardLocation).toString();
+        }
+        if (stats != null) {
+          _complaintsCount = (stats['complaints'] as num?)?.toInt() ?? _complaintsCount;
+          _resolvedCount = (stats['resolved'] as num?)?.toInt() ?? _resolvedCount;
+          _schemesCount = (stats['schemes'] as num?)?.toInt() ?? _schemesCount;
+        }
+      });
+    } catch (_) {
+      // Fallback to cached values if offline
+    }
+  }
+
+  String get _initials {
+    final parts = _fullName.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    if (parts.isEmpty) return 'NS';
+    if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
+    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
+  }
 
   void _showSnack(BuildContext context, String message) {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
@@ -105,20 +162,28 @@ class _UserProfilePageState extends State<UserProfilePage> {
                 width: double.infinity,
                 height: 44,
                 child: ElevatedButton(
-                  onPressed: () {
-                    setState(() {
-                      if (phoneController.text.trim().isNotEmpty) {
-                        _phone = phoneController.text.trim();
-                      }
-                      if (emailController.text.trim().isNotEmpty) {
-                        _email = emailController.text.trim();
-                      }
-                      if (wardController.text.trim().isNotEmpty) {
-                        _wardLocation = wardController.text.trim();
-                      }
-                    });
-                    Navigator.pop(sheetContext);
-                    _showSnack(context, 'Contact & ward details updated');
+                  onPressed: () async {
+                    final newPhone = phoneController.text.trim();
+                    final newEmail = emailController.text.trim();
+                    final newWard = wardController.text.trim();
+                    try {
+                      await ApiService.updateProfile({
+                        if (newPhone.isNotEmpty) 'mobile': newPhone,
+                        if (newEmail.isNotEmpty) 'email': newEmail,
+                        if (newWard.isNotEmpty) 'ward': newWard,
+                      });
+                      if (!mounted) return;
+                      setState(() {
+                        if (newPhone.isNotEmpty) _phone = newPhone;
+                        if (newEmail.isNotEmpty) _email = newEmail;
+                        if (newWard.isNotEmpty) _wardLocation = newWard;
+                      });
+                      Navigator.pop(sheetContext);
+                      _showSnack(context, 'Contact & ward details updated');
+                    } on ApiException catch (e) {
+                      Navigator.pop(sheetContext);
+                      _showSnack(context, e.message);
+                    }
                   },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: _deepTeal,
@@ -290,9 +355,9 @@ class _UserProfilePageState extends State<UserProfilePage> {
                   ),
                 ),
                 alignment: Alignment.center,
-                child: const Text(
-                  'AD',
-                  style: TextStyle(
+                child: Text(
+                  _initials,
+                  style: const TextStyle(
                     color: Colors.white,
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
@@ -300,23 +365,23 @@ class _UserProfilePageState extends State<UserProfilePage> {
                 ),
               ),
               const SizedBox(width: 14),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Ananya Deshmukh',
-                      style: TextStyle(
+                      _fullName,
+                      style: const TextStyle(
                         color: Colors.white,
                         fontSize: 21,
                         fontWeight: FontWeight.w500,
                         letterSpacing: -0.3,
                       ),
                     ),
-                    SizedBox(height: 3),
+                    const SizedBox(height: 3),
                     Text(
-                      'Ward 12 \u2022 ID: NS-20491',
-                      style: TextStyle(
+                      '$_wardLocation \u2022 ID: $_citizenId',
+                      style: const TextStyle(
                         fontFamily: 'monospace',
                         color: Color(0xFFCDE1EE),
                         fontSize: 11.5,
@@ -335,18 +400,21 @@ class _UserProfilePageState extends State<UserProfilePage> {
   Widget _buildStatsRow(BuildContext context) {
     final stats = [
       (
-        count: '04',
+        count: _complaintsCount.toString().padLeft(2, '0'),
         label: 'Complaints',
         onTap: () =>
             AppNavigation.switchTab(context, AppNavigation.complaintsTab),
       ),
       (
-        count: '02',
+        count: _resolvedCount.toString().padLeft(2, '0'),
         label: 'Resolved',
-        onTap: () => _showSnack(context, '02 resolved grievances'),
+        onTap: () => _showSnack(
+          context,
+          '${_resolvedCount.toString().padLeft(2, '0')} resolved grievances',
+        ),
       ),
       (
-        count: '01',
+        count: _schemesCount.toString().padLeft(2, '0'),
         label: 'Schemes',
         onTap: () =>
             AppNavigation.switchTab(context, AppNavigation.schemesTab),

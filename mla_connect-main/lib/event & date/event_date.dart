@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mla_connect_/navigation/main_shell.dart';
+import 'package:mla_connect_/services/api_client.dart';
+import 'package:mla_connect_/services/api_service.dart';
 
 
 
@@ -15,6 +17,7 @@ class EventTimeSlot {
 
 class ScheduledEventInfo {
   const ScheduledEventInfo({
+    this.id,
     required this.dateHeader,
     required this.title,
     required this.startTimeBadge,
@@ -22,6 +25,7 @@ class ScheduledEventInfo {
     required this.slots,
   });
 
+  final String? id;
   final String dateHeader;
   final String title;
   final String startTimeBadge;
@@ -51,15 +55,15 @@ class _EventDateTimePageState extends State<EventDateTimePage> {
   int _selectedDay = 14;
   final Set<int> _remindedDays = <int>{};
 
-  static const List<int> _highlightedEventDays = [14, 16, 18, 21, 22];
+  List<int> _highlightedEventDays = [14, 16, 18, 21, 22];
 
   static const List<List<int?>> _calendarWeeks = [
     [13, 14, 15, 16, 17, 18, 19],
     [20, 21, 22, 23, 24, 25, 26],
   ];
 
-  static const Map<int, ScheduledEventInfo> _eventsByDay = {
-    14: ScheduledEventInfo(
+  Map<int, ScheduledEventInfo> _eventsByDay = {
+    14: const ScheduledEventInfo(
       dateHeader: 'Sun, Dec 14, 2026',
       title: 'Ward 12 Jan Sunwai',
       startTimeBadge: '10:30 AM',
@@ -76,7 +80,7 @@ class _EventDateTimePageState extends State<EventDateTimePage> {
         ),
       ],
     ),
-    16: ScheduledEventInfo(
+    16: const ScheduledEventInfo(
       dateHeader: 'Tue, Dec 16, 2026',
       title: 'MLA Jan Darbar & Grievance Desk',
       startTimeBadge: '10:00 AM',
@@ -92,7 +96,7 @@ class _EventDateTimePageState extends State<EventDateTimePage> {
         ),
       ],
     ),
-    18: ScheduledEventInfo(
+    18: const ScheduledEventInfo(
       dateHeader: 'Thu, Dec 18, 2026',
       title: 'Senior Citizen Health Camp',
       startTimeBadge: '8:30 AM',
@@ -108,7 +112,7 @@ class _EventDateTimePageState extends State<EventDateTimePage> {
         ),
       ],
     ),
-    21: ScheduledEventInfo(
+    21: const ScheduledEventInfo(
       dateHeader: 'Sun, Dec 21, 2026',
       title: 'Lake View Park Clean-up Drive',
       startTimeBadge: '7:00 AM',
@@ -124,7 +128,7 @@ class _EventDateTimePageState extends State<EventDateTimePage> {
         ),
       ],
     ),
-    22: ScheduledEventInfo(
+    22: const ScheduledEventInfo(
       dateHeader: 'Mon, Dec 22, 2026',
       title: 'Constituency Skill & Job Fair',
       startTimeBadge: '9:30 AM',
@@ -142,11 +146,95 @@ class _EventDateTimePageState extends State<EventDateTimePage> {
     ),
   };
 
-  ScheduledEventInfo get _activeEvent {
-    return _eventsByDay[_selectedDay] ?? _eventsByDay[14]!;
+  @override
+  void initState() {
+    super.initState();
+    _loadCalendar();
   }
 
-  void _toggleReminder(BuildContext context) {
+  Future<void> _loadCalendar() async {
+    try {
+      final res = await ApiService.getEventCalendar(year: 2026, month: 12);
+      final rawMap = res['eventsByDay'] as Map<String, dynamic>?;
+      if (!mounted || rawMap == null || rawMap.isEmpty) return;
+
+      final loaded = <int, ScheduledEventInfo>{};
+      final days = <int>[];
+      rawMap.forEach((dayKey, value) {
+        final day = int.tryParse(dayKey);
+        final list = (value as List<dynamic>?) ?? [];
+        if (day != null && list.isNotEmpty) {
+          final e = list.first as Map<String, dynamic>;
+          final slotsRaw = (e['timeSlots'] as List<dynamic>?) ?? [];
+          days.add(day);
+          loaded[day] = ScheduledEventInfo(
+            id: e['_id']?.toString(),
+            dateHeader: 'Dec $day, 2026',
+            title: (e['title'] ?? '').toString(),
+            startTimeBadge: (e['startTime'] ?? '').toString(),
+            venue: (e['venue'] ?? '').toString(),
+            slots: slotsRaw.map((sRaw) {
+              final s = sRaw as Map<String, dynamic>;
+              return EventTimeSlot(
+                range: (s['range'] ?? '').toString(),
+                activity: (s['activity'] ?? '').toString(),
+              );
+            }).toList(),
+          );
+        }
+      });
+
+      if (loaded.isNotEmpty) {
+        days.sort();
+        setState(() {
+          _eventsByDay = loaded;
+          _highlightedEventDays = days;
+          if (!loaded.containsKey(_selectedDay)) {
+            _selectedDay = days.first;
+          }
+        });
+      }
+    } catch (_) {
+      // Keep fallback calendar
+    }
+  }
+
+  ScheduledEventInfo get _activeEvent {
+    return _eventsByDay[_selectedDay] ?? _eventsByDay.values.first;
+  }
+
+  Future<void> _toggleReminder(BuildContext context) async {
+    final event = _activeEvent;
+    if (event.id != null) {
+      try {
+        final res = await ApiService.toggleEventReminder(event.id!);
+        if (!mounted) return;
+        setState(() {
+          if (res['isReminded'] == true) {
+            _remindedDays.add(_selectedDay);
+          } else {
+            _remindedDays.remove(_selectedDay);
+          }
+        });
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              (res['message'] as String?) ?? 'Reminder updated for ${event.title}',
+            ),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
+      } on ApiException catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message), behavior: SnackBarBehavior.floating),
+        );
+        return;
+      }
+    }
+
     setState(() {
       if (_remindedDays.contains(_selectedDay)) {
         _remindedDays.remove(_selectedDay);
@@ -161,8 +249,8 @@ class _EventDateTimePageState extends State<EventDateTimePage> {
       SnackBar(
         content: Text(
           isSet
-              ? 'Reminder set for ${_activeEvent.title} on Dec $_selectedDay'
-              : 'Reminder cleared for ${_activeEvent.title}',
+              ? 'Reminder set for ${event.title} on Dec $_selectedDay'
+              : 'Reminder cleared for ${event.title}',
         ),
         behavior: SnackBarBehavior.floating,
       ),

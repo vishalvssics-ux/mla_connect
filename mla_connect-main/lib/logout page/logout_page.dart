@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mla_connect_/main.dart';
+import 'package:mla_connect_/services/api_client.dart';
+import 'package:mla_connect_/services/api_service.dart';
 
 
 class LogoutPage extends StatefulWidget {
@@ -25,11 +27,35 @@ class _LogoutPageState extends State<LogoutPage> {
 
   bool _signOutAllDevices = false;
   bool _isLoggedOut = false;
+  bool _isLoggingOut = false;
 
-  void _handleLogout() {
-    setState(() {
-      _isLoggedOut = true;
-    });
+  String get _displayName =>
+      (ApiClient.instance.currentUser?['fullName'] ?? 'Ananya Deshmukh')
+          .toString();
+
+  String get _displayMeta {
+    final user = ApiClient.instance.currentUser;
+    final mobile = (user?['mobile'] ?? '+91 98201 ••••20').toString();
+    final ward = (user?['ward'] ?? 'Ward 12').toString();
+    return '$mobile \u2022 $ward';
+  }
+
+  String get _initials {
+    final parts = _displayName.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    if (parts.isEmpty) return 'AD';
+    if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
+    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
+  }
+
+  Future<void> _handleLogout() async {
+    setState(() => _isLoggingOut = true);
+    try {
+      await ApiService.logout(signOutAllDevices: _signOutAllDevices);
+      if (!mounted) return;
+      setState(() => _isLoggedOut = true);
+    } finally {
+      if (mounted) setState(() => _isLoggingOut = false);
+    }
   }
 
   void _handleSignBackIn() {
@@ -241,9 +267,9 @@ class _LogoutPageState extends State<LogoutPage> {
                     shape: BoxShape.circle,
                   ),
                   alignment: Alignment.center,
-                  child: const Text(
-                    'AD',
-                    style: TextStyle(
+                  child: Text(
+                    _initials,
+                    style: const TextStyle(
                       color: Colors.white,
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,
@@ -251,22 +277,22 @@ class _LogoutPageState extends State<LogoutPage> {
                   ),
                 ),
                 const SizedBox(width: 11),
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Ananya Deshmukh',
-                        style: TextStyle(
+                        _displayName,
+                        style: const TextStyle(
                           color: _textPrimary,
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      SizedBox(height: 2),
+                      const SizedBox(height: 2),
                       Text(
-                        '+91 98201 \u2022\u2022\u2022\u202220 \u2022 Ward 12',
-                        style: TextStyle(
+                        _displayMeta,
+                        style: const TextStyle(
                           color: _textSecondary,
                           fontSize: 11.5,
                         ),
@@ -328,11 +354,11 @@ class _LogoutPageState extends State<LogoutPage> {
             width: double.infinity,
             height: 46,
             child: ElevatedButton.icon(
-              onPressed: _handleLogout,
+              onPressed: _isLoggingOut ? null : _handleLogout,
               icon: const Icon(Icons.logout_rounded, size: 17),
-              label: const Text(
-                'Log out now',
-                style: TextStyle(
+              label: Text(
+                _isLoggingOut ? 'Logging out...' : 'Log out now',
+                style: const TextStyle(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w600,
                 ),

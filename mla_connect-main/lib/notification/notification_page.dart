@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:mla_connect_/navigation/main_shell.dart';
+import 'package:mla_connect_/services/api_service.dart';
 
 
 
@@ -56,7 +57,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
 
   NotificationFilter _selectedFilter = NotificationFilter.all;
 
-  final List<NotificationEntry> _notifications = [
+  List<NotificationEntry> _notifications = [
     NotificationEntry(
       id: 'notif-1',
       tag: '#GRV-4821',
@@ -103,6 +104,54 @@ class _NotificationsPageState extends State<NotificationsPage> {
     ),
   ];
 
+  @override
+  void initState() {
+    super.initState();
+    _loadNotifications();
+  }
+
+  IconData _iconFor(String name) {
+    switch (name) {
+      case 'person_add':
+        return Icons.person_add_alt_1_outlined;
+      case 'water_drop':
+        return Icons.water_drop_outlined;
+      case 'calendar_today':
+        return Icons.calendar_today_outlined;
+      case 'check_circle':
+        return Icons.check_circle_outline;
+      case 'priority_high':
+        return Icons.priority_high_rounded;
+      default:
+        return Icons.notifications_none_rounded;
+    }
+  }
+
+  Future<void> _loadNotifications() async {
+    try {
+      final res = await ApiService.getNotifications();
+      final list = (res['notifications'] as List<dynamic>?) ?? [];
+      if (!mounted || list.isEmpty) return;
+      setState(() {
+        _notifications = list.map((raw) {
+          final n = raw as Map<String, dynamic>;
+          return NotificationEntry(
+            id: (n['_id'] ?? '').toString(),
+            tag: (n['tag'] ?? 'Ward Notice').toString(),
+            timestamp: 'Recent',
+            title: (n['title'] ?? '').toString(),
+            body: (n['body'] ?? '').toString(),
+            icon: _iconFor((n['icon'] ?? '').toString()),
+            isComplaint: n['isComplaint'] == true,
+            isUnread: n['isUnread'] == true,
+          );
+        }).toList();
+      });
+    } catch (_) {
+      // Keep fallback notifications
+    }
+  }
+
   int get _unreadCount =>
       _notifications.where((item) => item.isUnread).length;
 
@@ -117,17 +166,24 @@ class _NotificationsPageState extends State<NotificationsPage> {
     }
   }
 
-  void _markAllRead() {
+  Future<void> _markAllRead() async {
     setState(() {
       for (final item in _notifications) {
         item.isUnread = false;
       }
     });
+    try {
+      await ApiService.markAllNotificationsRead();
+    } catch (_) {}
   }
 
-  void _markAsRead(NotificationEntry item) {
-    if (item.isUnread) {
-      setState(() => item.isUnread = false);
+  Future<void> _markAsRead(NotificationEntry item) async {
+    if (!item.isUnread) return;
+    setState(() => item.isUnread = false);
+    if (!item.id.startsWith('notif-')) {
+      try {
+        await ApiService.markNotificationRead(item.id);
+      } catch (_) {}
     }
   }
 

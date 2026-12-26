@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:mla_connect_/email%20verification/verify_contact_screen.dart';
 import 'package:mla_connect_/forgot%20password/forget_password.dart';
 import 'package:mla_connect_/navigation/main_shell.dart';
+import 'package:mla_connect_/services/api_client.dart';
+import 'package:mla_connect_/services/api_service.dart';
 import 'package:mla_connect_/splash%20screen/splash_screen.dart';
 
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await ApiClient.instance.init();
   runApp(const NagarSevaApp());
 }
 
@@ -42,6 +47,7 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   bool showPassword = false;
   bool otpMode = false;
+  bool isLoading = false;
 
   final emailController = TextEditingController();
   final passwordController = TextEditingController();
@@ -56,9 +62,100 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
     );
+  }
+
+  void _goToMainShell() {
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        settings: const RouteSettings(name: MainShell.routeName),
+        builder: (context) => const MainShell(),
+      ),
+    );
+  }
+
+  Future<void> _handlePasswordSignIn() async {
+    final identifier = emailController.text.trim();
+    final password = passwordController.text;
+
+    if (identifier.isEmpty || password.isEmpty) {
+      showMessage('Please enter your mobile/email and password');
+      return;
+    }
+
+    setState(() => isLoading = true);
+    try {
+      await ApiService.login(identifier: identifier, password: password);
+      if (!mounted) return;
+      _goToMainShell();
+    } on ApiException catch (e) {
+      showMessage(e.message);
+    } finally {
+      if (mounted) setState(() => isLoading = false);
+    }
+  }
+
+  Future<void> _handleSendOtp() async {
+    final mobile = mobileController.text.trim();
+    if (mobile.isEmpty) {
+      showMessage('Please enter your registered mobile number');
+      return;
+    }
+
+    setState(() => isLoading = true);
+    try {
+      final res = await ApiService.sendOtp(
+        contact: mobile,
+        channel: 'sms',
+        purpose: 'login',
+      );
+      if (!mounted) return;
+      final devOtp = res['devOtp'];
+      showMessage(
+        devOtp != null
+            ? 'OTP sent to $mobile (Dev OTP: $devOtp)'
+            : 'OTP sent to $mobile',
+      );
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => VerifyContactScreen(
+            initialChannel: VerificationChannel.sms,
+            contact: mobile,
+            maskedPhone: mobile,
+            purpose: 'login',
+          ),
+        ),
+      );
+    } on ApiException catch (e) {
+      showMessage(e.message);
+    } finally {
+      if (mounted) setState(() => isLoading = false);
+    }
+  }
+
+  Future<void> _handlePasskeySignIn() async {
+    final identifier = emailController.text.trim().isNotEmpty
+        ? emailController.text.trim()
+        : (mobileController.text.trim().isNotEmpty
+            ? mobileController.text.trim()
+            : 'ananya@ward12.in');
+
+    setState(() => isLoading = true);
+    try {
+      await ApiService.verifyPasskey(identifier: identifier);
+      if (!mounted) return;
+      _goToMainShell();
+    } on ApiException catch (e) {
+      showMessage(e.message);
+    } finally {
+      if (mounted) setState(() => isLoading = false);
+    }
   }
 
   Widget tab(String label, bool selected, VoidCallback onTap) {
@@ -179,16 +276,8 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                             const SizedBox(height: 16),
                             PrimaryButton(
-                              text: 'Sign in',
-                              onPressed: () => Navigator.pushReplacement(
-                                context,
-                                MaterialPageRoute(
-                                  settings: const RouteSettings(
-                                    name: MainShell.routeName,
-                                  ),
-                                  builder: (context) => const MainShell(),
-                                ),
-                              ),
+                              text: isLoading ? 'Signing in...' : 'Sign in',
+                              onPressed: isLoading ? () {} : _handlePasswordSignIn,
                             ),
                           ] else ...[
                             const FieldLabel('Registered mobile number'),
@@ -206,9 +295,10 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                             const SizedBox(height: 18),
                             PrimaryButton(
-                              text: 'Send 6-digit OTP',
-                              onPressed: () =>
-                                  showMessage('OTP request submitted'),
+                              text: isLoading
+                                  ? 'Sending OTP...'
+                                  : 'Send 6-digit OTP',
+                              onPressed: isLoading ? () {} : _handleSendOtp,
                             ),
                           ],
 
@@ -231,8 +321,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           SizedBox(
                             width: double.infinity,
                             child: ElevatedButton.icon(
-                              onPressed: () =>
-                                  showMessage('Passkey sign in clicked'),
+                              onPressed: isLoading ? null : _handlePasskeySignIn,
                               icon: const Icon(Icons.fingerprint),
                               label: const Text('Sign in with passkey'),
                               style: ElevatedButton.styleFrom(
@@ -306,6 +395,7 @@ class RegisterScreen extends StatefulWidget {
 class _RegisterScreenState extends State<RegisterScreen> {
   bool showPassword = false;
   bool agree = true;
+  bool isSubmitting = false;
 
   String? selectedWard;
 
@@ -324,24 +414,54 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   void showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
     );
   }
 
-  void submit() {
+  Future<void> submit() async {
     if (nameController.text.trim().isEmpty ||
         mobileController.text.trim().isEmpty ||
         emailController.text.trim().isEmpty ||
         passwordController.text.isEmpty ||
         selectedWard == null) {
       showMessage('Please fill all the fields');
-    } else if (!agree) {
+      return;
+    }
+    if (!agree) {
       showMessage('Please accept the terms');
-    } else if (passwordController.text.length < 8) {
+      return;
+    }
+    if (passwordController.text.length < 8) {
       showMessage('Password must have at least 8 characters');
-    } else {
+      return;
+    }
+
+    setState(() => isSubmitting = true);
+    try {
+      await ApiService.register(
+        fullName: nameController.text.trim(),
+        mobile: mobileController.text.trim(),
+        email: emailController.text.trim(),
+        ward: selectedWard!,
+        password: passwordController.text,
+        acceptedTerms: agree,
+      );
+      if (!mounted) return;
       showMessage('Registration submitted successfully');
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(
+          settings: const RouteSettings(name: MainShell.routeName),
+          builder: (_) => const MainShell(),
+        ),
+        (route) => false,
+      );
+    } on ApiException catch (e) {
+      showMessage(e.message);
+    } finally {
+      if (mounted) setState(() => isSubmitting = false);
     }
   }
 
@@ -402,7 +522,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           const SizedBox(height: 20),
                           const FieldLabel('Ward or locality'),
                           DropdownButtonFormField<String>(
-                            initialValue: selectedWard,
+                            value: selectedWard,
                             isExpanded: true,
                             decoration: InputDecoration(
                               hintText: 'Select your ward',
@@ -489,8 +609,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           const SizedBox(height: 15),
 
                           PrimaryButton(
-                            text: 'Create citizen account',
-                            onPressed: submit,
+                            text: isSubmitting
+                                ? 'Creating account...'
+                                : 'Create citizen account',
+                            onPressed: isSubmitting ? () {} : submit,
                           ),
                         ],
                       ),

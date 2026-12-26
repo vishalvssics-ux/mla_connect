@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mla_connect_/navigation/main_shell.dart';
 import 'package:mla_connect_/schemes&scholarship/schems_scholarship.dart';
+import 'package:mla_connect_/services/api_service.dart';
 
 
 
@@ -57,8 +58,8 @@ class _ScholarshipsPageState extends State<ScholarshipsPage> {
   ScholarshipCategory _selectedCategory = ScholarshipCategory.all;
   String _searchQuery = '';
 
-  static const List<ScholarshipGrant> _scholarships = [
-    ScholarshipGrant(
+  List<ScholarshipGrant> _scholarships = [
+    const ScholarshipGrant(
       id: 'grant-1',
       badgeLabel: 'College',
       amountText: '\u20B925,000 / yr',
@@ -68,7 +69,7 @@ class _ScholarshipsPageState extends State<ScholarshipsPage> {
       deadlineText: 'Deadline: Dec 31',
       category: ScholarshipCategory.college,
     ),
-    ScholarshipGrant(
+    const ScholarshipGrant(
       id: 'grant-2',
       badgeLabel: 'School',
       amountText: '\u20B912,000 / yr',
@@ -78,7 +79,7 @@ class _ScholarshipsPageState extends State<ScholarshipsPage> {
       deadlineText: 'Deadline: Jan 15',
       category: ScholarshipCategory.school,
     ),
-    ScholarshipGrant(
+    const ScholarshipGrant(
       id: 'grant-3',
       badgeLabel: 'Skill & ITI',
       amountText: '\u20B91,500 / mo',
@@ -89,6 +90,49 @@ class _ScholarshipsPageState extends State<ScholarshipsPage> {
       category: ScholarshipCategory.skillIti,
     ),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadScholarships();
+  }
+
+  ScholarshipCategory _mapCategory(String cat) {
+    switch (cat) {
+      case 'College':
+        return ScholarshipCategory.college;
+      case 'School':
+        return ScholarshipCategory.school;
+      case 'Skill & ITI':
+        return ScholarshipCategory.skillIti;
+      default:
+        return ScholarshipCategory.all;
+    }
+  }
+
+  Future<void> _loadScholarships() async {
+    try {
+      final res = await ApiService.getScholarships();
+      final list = (res['schemes'] as List<dynamic>?) ?? [];
+      if (!mounted || list.isEmpty) return;
+      setState(() {
+        _scholarships = list.map((raw) {
+          final s = raw as Map<String, dynamic>;
+          return ScholarshipGrant(
+            id: (s['_id'] ?? '').toString(),
+            badgeLabel: (s['badgeLabel'] ?? s['category'] ?? 'Scholarship').toString(),
+            amountText: (s['benefitAmount'] ?? '').toString(),
+            title: (s['title'] ?? '').toString(),
+            description: (s['description'] ?? '').toString(),
+            deadlineText: (s['deadline'] ?? s['applicationWindow'] ?? '').toString(),
+            category: _mapCategory((s['category'] ?? '').toString()),
+          );
+        }).toList();
+      });
+    } catch (_) {
+      // Fallback to local list
+    }
+  }
 
   @override
   void dispose() {
@@ -409,7 +453,7 @@ class _ScholarshipsPageState extends State<ScholarshipsPage> {
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) => const SchemeScholarshipDetailPage(),
+            builder: (_) => SchemeScholarshipDetailPage(schemeId: grant.id),
           ),
         ),
         borderRadius: BorderRadius.circular(14),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:mla_connect_/navigation/main_shell.dart';
+import 'package:mla_connect_/services/api_service.dart';
 
 
 
@@ -59,8 +60,8 @@ class _ImportantAnnouncementsPageState
 
   AnnouncementCategory _selectedCategory = AnnouncementCategory.all;
 
-  static const List<AnnouncementItem> _announcements = [
-    AnnouncementItem(
+  List<AnnouncementItem> _announcements = [
+    const AnnouncementItem(
       id: '1',
       badgeLabel: 'Priority \u2022 Utilities',
       timestamp: '2h ago',
@@ -71,7 +72,7 @@ class _ImportantAnnouncementsPageState
       category: AnnouncementCategory.utilities,
       isPriority: true,
     ),
-    AnnouncementItem(
+    const AnnouncementItem(
       id: '2',
       badgeLabel: 'Traffic & Roads',
       timestamp: 'Yesterday',
@@ -81,7 +82,7 @@ class _ImportantAnnouncementsPageState
       issuedBy: 'Issued by City Traffic Engineering',
       category: AnnouncementCategory.traffic,
     ),
-    AnnouncementItem(
+    const AnnouncementItem(
       id: '3',
       badgeLabel: 'Public Health',
       timestamp: 'Dec 07',
@@ -91,7 +92,7 @@ class _ImportantAnnouncementsPageState
       issuedBy: 'Issued by Ward Health Office',
       category: AnnouncementCategory.health,
     ),
-    AnnouncementItem(
+    const AnnouncementItem(
       id: '4',
       badgeLabel: 'Revenue & Tax',
       timestamp: 'Dec 04',
@@ -102,6 +103,50 @@ class _ImportantAnnouncementsPageState
       category: AnnouncementCategory.all,
     ),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAnnouncements();
+  }
+
+  AnnouncementCategory _mapCategory(String cat) {
+    switch (cat) {
+      case 'Utilities':
+        return AnnouncementCategory.utilities;
+      case 'Traffic':
+        return AnnouncementCategory.traffic;
+      case 'Health':
+        return AnnouncementCategory.health;
+      default:
+        return AnnouncementCategory.all;
+    }
+  }
+
+  Future<void> _loadAnnouncements() async {
+    try {
+      final res = await ApiService.getAnnouncements();
+      final list = (res['announcements'] as List<dynamic>?) ?? [];
+      if (!mounted || list.isEmpty) return;
+      setState(() {
+        _announcements = list.map((raw) {
+          final a = raw as Map<String, dynamic>;
+          return AnnouncementItem(
+            id: (a['_id'] ?? '').toString(),
+            badgeLabel: (a['badgeLabel'] ?? a['category'] ?? 'Notice').toString(),
+            timestamp: 'Active',
+            title: (a['title'] ?? '').toString(),
+            description: (a['description'] ?? '').toString(),
+            issuedBy: (a['issuedBy'] ?? 'Issued by Municipal Office').toString(),
+            category: _mapCategory((a['category'] ?? '').toString()),
+            isPriority: a['isPriority'] == true,
+          );
+        }).toList();
+      });
+    } catch (_) {
+      // Keep fallback announcements
+    }
+  }
 
   List<AnnouncementItem> get _filteredAnnouncements {
     if (_selectedCategory == AnnouncementCategory.all) {
@@ -345,18 +390,18 @@ class _ImportantAnnouncementsPageState
                     color: Colors.white.withValues(alpha: 0.2),
                   ),
                 ),
-                child: const Row(
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(
+                    const Icon(
                       Icons.campaign_outlined,
                       color: Color(0xFF9CD3F5),
                       size: 13,
                     ),
-                    SizedBox(width: 5),
+                    const SizedBox(width: 5),
                     Text(
-                      '4 Active',
-                      style: TextStyle(
+                      '${_announcements.length} Active',
+                      style: const TextStyle(
                         color: Colors.white,
                         fontSize: 11,
                         fontWeight: FontWeight.w600,

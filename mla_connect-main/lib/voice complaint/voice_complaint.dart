@@ -5,6 +5,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mla_connect_/navigation/main_shell.dart';
+import 'package:mla_connect_/services/api_client.dart';
+import 'package:mla_connect_/services/api_service.dart';
 
 enum ComplaintType { text, voice }
 
@@ -73,6 +75,7 @@ class _ComplaintRegisterPageState
   String? selectedPriority;
 
   bool isRecording = false;
+  bool isSubmitting = false;
 
   int elapsedSeconds = 0;
   int ticketSequence = 4822;
@@ -318,7 +321,9 @@ class _ComplaintRegisterPageState
 
   // SUBMIT COMPLAINT
 
-  void submitComplaint() {
+  Future<void> submitComplaint() async {
+    if (isSubmitting) return;
+
     if (selectedType == ComplaintType.text) {
       if (titleController.text.trim().isEmpty ||
           descriptionController.text.trim().isEmpty ||
@@ -341,16 +346,55 @@ class _ComplaintRegisterPageState
     }
 
     recordTimer?.cancel();
-
-    final ticket = '#GRV-$ticketSequence';
-
     setState(() {
-      registeredTicket = ticket;
-      ticketSequence++;
       isRecording = false;
+      isSubmitting = true;
     });
 
-    showMessage('Complaint registered successfully: $ticket');
+    try {
+      final isText = selectedType == ComplaintType.text;
+      final langName = selectedLanguage == VoiceComplaintLanguage.hindi
+          ? 'Hindi'
+          : (selectedLanguage == VoiceComplaintLanguage.malayalam
+              ? 'Malayalam'
+              : 'English');
+      final transcriptText = transcripts[selectedLanguage] ?? '';
+
+      final res = await ApiService.createComplaint(
+        type: isText ? 'text' : 'voice',
+        category: isText ? selectedCategory! : 'Streetlights',
+        title: isText
+            ? titleController.text.trim()
+            : 'Voice Complaint ($langName)',
+        description: isText
+            ? descriptionController.text.trim()
+            : transcriptText,
+        location: isText
+            ? locationController.text.trim()
+            : (ApiClient.instance.currentUser?['ward'] ?? 'Ward 12 — Shivaji Nagar')
+                .toString(),
+        priority: isText ? selectedPriority! : 'High',
+        language: langName,
+        durationSeconds: elapsedSeconds,
+        transcript: transcriptText,
+        photos: complaintImages,
+      );
+
+      if (!mounted) return;
+      final complaint = res['complaint'] as Map<String, dynamic>?;
+      final ticket = (complaint?['ticketId'] ?? '#GRV-$ticketSequence').toString();
+
+      setState(() {
+        registeredTicket = ticket;
+        ticketSequence++;
+      });
+
+      showMessage('Complaint registered successfully: $ticket');
+    } on ApiException catch (e) {
+      showMessage(e.message);
+    } finally {
+      if (mounted) setState(() => isSubmitting = false);
+    }
   }
 
   // SNACKBAR

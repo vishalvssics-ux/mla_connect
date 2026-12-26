@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mla_connect_/email%20verification/verify_contact_screen.dart';
+import 'package:mla_connect_/services/api_client.dart';
+import 'package:mla_connect_/services/api_service.dart';
 
 
 class ForgotPasswordScreen extends StatefulWidget {
@@ -12,11 +14,71 @@ class ForgotPasswordScreen extends StatefulWidget {
 class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   // 0 for SMS, 1 for Email
   int _selectedMethod = 0;
+  bool _isSending = false;
 
   final TextEditingController _phoneController =
       TextEditingController(text: '+91 98201 44120');
   final TextEditingController _emailController =
       TextEditingController(text: 'ananya@ward12.in');
+
+  Future<void> _sendResetOtp({required bool viaEmail}) async {
+    final contact = viaEmail
+        ? _emailController.text.trim()
+        : _phoneController.text.trim();
+    if (contact.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            viaEmail
+                ? 'Please enter your registered email address'
+                : 'Please enter your registered mobile number',
+          ),
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isSending = true);
+    try {
+      final res = await ApiService.sendOtp(
+        contact: contact,
+        channel: viaEmail ? 'email' : 'sms',
+        purpose: 'password_reset',
+      );
+      if (!mounted) return;
+      final devOtp = res['devOtp'];
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            devOtp != null
+                ? 'Reset code sent to $contact (Dev OTP: $devOtp)'
+                : 'Reset code sent to $contact',
+          ),
+        ),
+      );
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => VerifyContactScreen(
+            initialChannel: viaEmail
+                ? VerificationChannel.email
+                : VerificationChannel.sms,
+            contact: contact,
+            maskedPhone: _phoneController.text.trim(),
+            maskedEmail: _emailController.text.trim(),
+            purpose: 'password_reset',
+          ),
+        ),
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message)),
+      );
+    } finally {
+      if (mounted) setState(() => _isSending = false);
+    }
+  }
 
   // Color Palette matching the UI
   static const Color primaryDarkBlue = Color(0xFF00456B);
@@ -78,10 +140,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                         ),
                         const SizedBox(height: 16),
                         _buildPrimaryButton(
-                          label: 'Send reset code',
-                          onPressed: () {
-                            Navigator.push(context, MaterialPageRoute(builder: (context)=>VerifyContactScreen()));
-                          },
+                          label: _isSending ? 'Sending...' : 'Send reset code',
+                          onPressed: _isSending
+                              ? () {}
+                              : () => _sendResetOtp(viaEmail: false),
                         ),
 
                         const SizedBox(height: 24),
@@ -101,10 +163,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                         ),
                         const SizedBox(height: 16),
                         _buildPrimaryButton(
-                          label: 'Send reset link',
-                          onPressed: () {
-                            // Handle Email reset link
-                          },
+                          label: _isSending ? 'Sending...' : 'Send reset link',
+                          onPressed: _isSending
+                              ? () {}
+                              : () => _sendResetOtp(viaEmail: true),
                         ),
 
                         const SizedBox(height: 20),

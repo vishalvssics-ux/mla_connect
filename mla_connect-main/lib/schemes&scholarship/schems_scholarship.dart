@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:mla_connect_/navigation/main_shell.dart';
+import 'package:mla_connect_/services/api_client.dart';
+import 'package:mla_connect_/services/api_service.dart';
 
 
 
 class SchemeScholarshipDetailPage extends StatefulWidget {
-  const SchemeScholarshipDetailPage({super.key});
+  const SchemeScholarshipDetailPage({super.key, this.schemeId});
+
+  final String? schemeId;
 
   @override
   State<SchemeScholarshipDetailPage> createState() =>
@@ -23,21 +27,86 @@ class _SchemeScholarshipDetailPageState
   static const Color _badgeTextPurple = Color(0xFF5D4EA8);
   static const Color _docChipBg = Color(0xFFF3F5FA);
 
+  String? _loadedId;
+  String _badgeLabel = 'Scholarship';
+  String _title = 'Youth Merit Scholarship';
+  String _subtitle = '\u20B925,000 / year \u2022 Apply before Dec 31, 2026';
+  String _benefitDetails = '\u20B925,000 annual direct bank transfer (DBT)';
+  String _department = 'Municipal Education & Youth Welfare';
+  String _applicationWindow = 'Nov 15 \u2013 Dec 31, 2026';
+
   bool _isSaved = false;
   bool _hasApplied = false;
 
-  static const List<String> _eligibilityCriteria = [
+  List<String> _eligibilityCriteria = [
     'Resident within municipal ward limits for at least 2 years.',
     'Minimum 80% aggregate in Class 12 board examination.',
     'Family annual income under \u20B94,50,000.',
   ];
 
-  static const List<({IconData icon, String label})> _requiredDocuments = [
+  List<({IconData icon, String label})> _requiredDocuments = [
     (icon: Icons.badge_outlined, label: 'Citizen ID'),
     (icon: Icons.description_outlined, label: 'Marksheet'),
     (icon: Icons.receipt_long_outlined, label: 'Income cert'),
     (icon: Icons.account_balance_outlined, label: 'Bank passbook'),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSchemeDetails();
+  }
+
+  Future<void> _loadSchemeDetails() async {
+    try {
+      Map<String, dynamic>? scheme;
+      if (widget.schemeId != null &&
+          widget.schemeId!.isNotEmpty &&
+          !widget.schemeId!.startsWith('sch-') &&
+          !widget.schemeId!.startsWith('grant-')) {
+        final res = await ApiService.getSchemeById(widget.schemeId!);
+        scheme = res['scheme'] as Map<String, dynamic>?;
+      } else {
+        final res = await ApiService.getScholarships();
+        final list = (res['schemes'] as List<dynamic>?) ?? [];
+        if (list.isNotEmpty) scheme = list.first as Map<String, dynamic>;
+      }
+      if (!mounted || scheme == null) return;
+      final s = scheme;
+      setState(() {
+        _loadedId = s['_id']?.toString();
+        _badgeLabel = (s['badgeLabel'] ?? _badgeLabel).toString();
+        _title = (s['title'] ?? _title).toString();
+        final amount = (s['benefitAmount'] ?? '').toString();
+        final deadline = (s['deadline'] ?? s['applicationWindow'] ?? '').toString();
+        if (amount.isNotEmpty || deadline.isNotEmpty) {
+          _subtitle = [amount, deadline].where((e) => e.isNotEmpty).join(' \u2022 ');
+        }
+        _benefitDetails = (s['benefitDetails'] ?? s['description'] ?? _benefitDetails).toString();
+        _department = (s['department'] ?? _department).toString();
+        _applicationWindow = (s['applicationWindow'] ?? _applicationWindow).toString();
+        _isSaved = s['isSaved'] == true;
+        _hasApplied = s['hasApplied'] == true;
+
+        final elig = (s['eligibilityCriteria'] as List<dynamic>?) ?? [];
+        if (elig.isNotEmpty) {
+          _eligibilityCriteria = elig.map((e) => e.toString()).toList();
+        }
+        final docs = (s['requiredDocuments'] as List<dynamic>?) ?? [];
+        if (docs.isNotEmpty) {
+          _requiredDocuments = docs.map((d) {
+            final map = d as Map<String, dynamic>;
+            return (
+              icon: Icons.description_outlined,
+              label: (map['label'] ?? 'Document').toString(),
+            );
+          }).toList();
+        }
+      });
+    } catch (_) {
+      // Fallback to default values
+    }
+  }
 
   void _showSnack(BuildContext context, String message) {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
@@ -46,21 +115,49 @@ class _SchemeScholarshipDetailPageState
     );
   }
 
-  void _handleApply(BuildContext context) {
+  Future<void> _handleApply(BuildContext context) async {
+    if (_loadedId != null) {
+      try {
+        final res = await ApiService.applyForScheme(_loadedId!);
+        if (!mounted) return;
+        setState(() => _hasApplied = true);
+        _showSnack(
+          context,
+          (res['message'] as String?) ?? 'Application submitted for $_title',
+        );
+        return;
+      } on ApiException catch (e) {
+        if (!mounted) return;
+        _showSnack(context, e.message);
+        return;
+      }
+    }
     setState(() => _hasApplied = true);
-    _showSnack(
-      context,
-      'Application started for Youth Merit Scholarship',
-    );
+    _showSnack(context, 'Application started for $_title');
   }
 
-  void _toggleSave(BuildContext context) {
+  Future<void> _toggleSave(BuildContext context) async {
+    if (_loadedId != null) {
+      try {
+        final res = await ApiService.toggleSaveScheme(_loadedId!);
+        if (!mounted) return;
+        setState(() => _isSaved = res['isSaved'] == true);
+        _showSnack(
+          context,
+          (res['message'] as String?) ??
+              (_isSaved ? 'Saved $_title for later' : 'Removed from saved'),
+        );
+        return;
+      } on ApiException catch (e) {
+        if (!mounted) return;
+        _showSnack(context, e.message);
+        return;
+      }
+    }
     setState(() => _isSaved = !_isSaved);
     _showSnack(
       context,
-      _isSaved
-          ? 'Saved Youth Merit Scholarship for later'
-          : 'Removed from saved scholarships',
+      _isSaved ? 'Saved $_title for later' : 'Removed from saved scholarships',
     );
   }
 
@@ -192,9 +289,9 @@ class _SchemeScholarshipDetailPageState
                   color: _badgeLavender,
                   borderRadius: BorderRadius.circular(999),
                 ),
-                child: const Text(
-                  'Scholarship',
-                  style: TextStyle(
+                child: Text(
+                  _badgeLabel,
+                  style: const TextStyle(
                     color: _badgeTextPurple,
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
@@ -204,9 +301,9 @@ class _SchemeScholarshipDetailPageState
             ],
           ),
           const SizedBox(height: 20),
-          const Text(
-            'Youth Merit Scholarship',
-            style: TextStyle(
+          Text(
+            _title,
+            style: const TextStyle(
               color: Colors.white,
               fontSize: 23,
               fontWeight: FontWeight.w500,
@@ -214,9 +311,9 @@ class _SchemeScholarshipDetailPageState
             ),
           ),
           const SizedBox(height: 6),
-          const Text(
-            '\u20B925,000 / year \u2022 Apply before Dec 31, 2026',
-            style: TextStyle(
+          Text(
+            _subtitle,
+            style: const TextStyle(
               color: Color(0xFFCDE1EE),
               fontSize: 12,
             ),
@@ -235,30 +332,30 @@ class _SchemeScholarshipDetailPageState
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: _borderColor),
       ),
-      child: const Column(
+      child: Column(
         children: [
           _InfoDetailRow(
             icon: Icons.payments_outlined,
             label: 'Financial benefit',
-            value: '\u20B925,000 annual direct bank transfer (DBT)',
+            value: _benefitDetails,
           ),
-          Padding(
+          const Padding(
             padding: EdgeInsets.symmetric(vertical: 11),
             child: Divider(height: 1, color: _borderColor),
           ),
           _InfoDetailRow(
             icon: Icons.account_balance_outlined,
             label: 'Issuing department',
-            value: 'Municipal Education & Youth Welfare',
+            value: _department,
           ),
-          Padding(
+          const Padding(
             padding: EdgeInsets.symmetric(vertical: 11),
             child: Divider(height: 1, color: _borderColor),
           ),
           _InfoDetailRow(
             icon: Icons.calendar_today_outlined,
             label: 'Application window',
-            value: 'Nov 15 \u2013 Dec 31, 2026',
+            value: _applicationWindow,
           ),
         ],
       ),

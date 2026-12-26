@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mla_connect_/navigation/main_shell.dart';
+import 'package:mla_connect_/services/api_client.dart';
+import 'package:mla_connect_/services/api_service.dart';
 
 
 
@@ -16,7 +18,9 @@ class ScheduleSlot {
 }
 
 class EventDetailsPage extends StatefulWidget {
-  const EventDetailsPage({super.key});
+  const EventDetailsPage({super.key, this.eventId});
+
+  final String? eventId;
 
   @override
   State<EventDetailsPage> createState() => _EventDetailsPageState();
@@ -32,26 +36,90 @@ class _EventDetailsPageState extends State<EventDetailsPage> {
   static const Color _badgeLavender = Color(0xFFE2E0FA);
   static const Color _badgeTextPurple = Color(0xFF5D4EA8);
 
+  String? _loadedId;
+  String _badgeLabel = 'Townhall';
+  String _title = 'Ward 12 Jan Sunwai';
+  String _dateTimeLine = 'Sun, Dec 14, 2026 \u2022 10:30 AM \u2013 1:00 PM';
+  String _venue = 'Civic Hall, Shivaji Nagar, Ward 12';
+  String _chairedBy = 'Meera Joshi (Ward Officer) & Municipal Engineers';
+  String _entryNote = 'Free entry for all Ward 12 residents';
+  String _description =
+      'Quarterly public grievance hearing covering street lighting repairs, drain desilting, and neighborhood park upkeep.';
+
   bool _isRsvpConfirmed = false;
   bool _addedToCalendar = false;
 
-  static const List<ScheduleSlot> _scheduleSlots = [
-    ScheduleSlot(
+  List<ScheduleSlot> _scheduleSlots = [
+    const ScheduleSlot(
       time: '10:30',
       period: 'AM',
       description: 'Open citizen Q&A with ward engineers',
     ),
-    ScheduleSlot(
+    const ScheduleSlot(
       time: '11:30',
       period: 'AM',
       description: 'Ward infrastructure budget review',
     ),
-    ScheduleSlot(
+    const ScheduleSlot(
       time: '12:30',
       period: 'PM',
       description: 'On-the-spot grievance helpdesk',
     ),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadEvent();
+  }
+
+  Future<void> _loadEvent() async {
+    try {
+      Map<String, dynamic>? evt;
+      if (widget.eventId != null &&
+          widget.eventId!.isNotEmpty &&
+          !widget.eventId!.startsWith('evt-')) {
+        final res = await ApiService.getEventById(widget.eventId!);
+        evt = res['event'] as Map<String, dynamic>?;
+      } else {
+        final res = await ApiService.getEvents();
+        final list = (res['events'] as List<dynamic>?) ?? [];
+        if (list.isNotEmpty) evt = list.first as Map<String, dynamic>;
+      }
+      if (!mounted || evt == null) return;
+      final e = evt;
+      setState(() {
+        _loadedId = e['_id']?.toString();
+        _badgeLabel = (e['badgeLabel'] ?? _badgeLabel).toString();
+        _title = (e['title'] ?? _title).toString();
+        final start = (e['startTime'] ?? '').toString();
+        final end = (e['endTime'] ?? '').toString();
+        if (start.isNotEmpty) {
+          _dateTimeLine = end.isNotEmpty ? '$start \u2013 $end' : start;
+        }
+        _venue = (e['venue'] ?? _venue).toString();
+        _chairedBy = (e['chairedBy'] ?? _chairedBy).toString();
+        _entryNote = (e['entryNote'] ?? _entryNote).toString();
+        _description = (e['description'] ?? _description).toString();
+        _isRsvpConfirmed = e['isRsvped'] == true;
+        _addedToCalendar = e['isReminded'] == true;
+
+        final slots = (e['timeSlots'] as List<dynamic>?) ?? [];
+        if (slots.isNotEmpty) {
+          _scheduleSlots = slots.map((raw) {
+            final s = raw as Map<String, dynamic>;
+            return ScheduleSlot(
+              time: (s['time'] ?? s['range'] ?? '').toString(),
+              period: (s['period'] ?? '').toString(),
+              description: (s['activity'] ?? '').toString(),
+            );
+          }).toList();
+        }
+      });
+    } catch (_) {
+      // Keep fallback data
+    }
+  }
 
   void _showSnack(BuildContext context, String message) {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
@@ -60,21 +128,54 @@ class _EventDetailsPageState extends State<EventDetailsPage> {
     );
   }
 
-  void _toggleRsvp(BuildContext context) {
+  Future<void> _toggleRsvp(BuildContext context) async {
+    if (_loadedId != null) {
+      try {
+        final res = await ApiService.toggleEventRsvp(_loadedId!);
+        if (!mounted) return;
+        setState(() => _isRsvpConfirmed = res['isRsvped'] == true);
+        _showSnack(
+          context,
+          (res['message'] as String?) ??
+              (_isRsvpConfirmed ? 'RSVP confirmed for $_title' : 'RSVP removed'),
+        );
+        return;
+      } on ApiException catch (e) {
+        if (!mounted) return;
+        _showSnack(context, e.message);
+        return;
+      }
+    }
     setState(() => _isRsvpConfirmed = !_isRsvpConfirmed);
     _showSnack(
       context,
       _isRsvpConfirmed
-          ? 'RSVP confirmed for Ward 12 Jan Sunwai'
-          : 'RSVP removed for Ward 12 Jan Sunwai',
+          ? 'RSVP confirmed for $_title'
+          : 'RSVP removed for $_title',
     );
   }
 
-  void _handleAddToCalendar(BuildContext context) {
+  Future<void> _handleAddToCalendar(BuildContext context) async {
+    if (_loadedId != null) {
+      try {
+        final res = await ApiService.toggleEventReminder(_loadedId!);
+        if (!mounted) return;
+        setState(() => _addedToCalendar = res['isReminded'] == true);
+        _showSnack(
+          context,
+          (res['message'] as String?) ?? 'Calendar reminder updated',
+        );
+        return;
+      } on ApiException catch (e) {
+        if (!mounted) return;
+        _showSnack(context, e.message);
+        return;
+      }
+    }
     setState(() => _addedToCalendar = true);
     _showSnack(
       context,
-      'Added "Ward 12 Jan Sunwai" (Dec 14, 2026, 10:30 AM – 1:00 PM) to calendar',
+      'Added "$_title" to calendar',
     );
   }
 
@@ -204,9 +305,9 @@ class _EventDetailsPageState extends State<EventDetailsPage> {
                   color: _badgeLavender,
                   borderRadius: BorderRadius.circular(999),
                 ),
-                child: const Text(
-                  'Townhall',
-                  style: TextStyle(
+                child: Text(
+                  _badgeLabel,
+                  style: const TextStyle(
                     color: _badgeTextPurple,
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
@@ -216,9 +317,9 @@ class _EventDetailsPageState extends State<EventDetailsPage> {
             ],
           ),
           const SizedBox(height: 20),
-          const Text(
-            'Ward 12 Jan Sunwai',
-            style: TextStyle(
+          Text(
+            _title,
+            style: const TextStyle(
               color: Colors.white,
               fontSize: 23,
               fontWeight: FontWeight.w500,
@@ -226,9 +327,9 @@ class _EventDetailsPageState extends State<EventDetailsPage> {
             ),
           ),
           const SizedBox(height: 6),
-          const Text(
-            'Sun, Dec 14, 2026 \u2022 10:30 AM \u2013 1:00 PM',
-            style: TextStyle(
+          Text(
+            _dateTimeLine,
+            style: const TextStyle(
               color: Color(0xFFCDE1EE),
               fontSize: 12,
             ),
@@ -247,30 +348,30 @@ class _EventDetailsPageState extends State<EventDetailsPage> {
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: _borderColor),
       ),
-      child: const Column(
+      child: Column(
         children: [
           _MetadataRow(
             icon: Icons.location_on_outlined,
             label: 'Venue',
-            value: 'Civic Hall, Shivaji Nagar, Ward 12',
+            value: _venue,
           ),
-          Padding(
+          const Padding(
             padding: EdgeInsets.symmetric(vertical: 11),
             child: Divider(height: 1, color: _borderColor),
           ),
           _MetadataRow(
             icon: Icons.group_outlined,
             label: 'Chaired by',
-            value: 'Meera Joshi (Ward Officer) & Municipal Engineers',
+            value: _chairedBy,
           ),
-          Padding(
+          const Padding(
             padding: EdgeInsets.symmetric(vertical: 11),
             child: Divider(height: 1, color: _borderColor),
           ),
           _MetadataRow(
             icon: Icons.confirmation_number_outlined,
             label: 'Entry',
-            value: 'Free entry for all Ward 12 residents',
+            value: _entryNote,
           ),
         ],
       ),
@@ -298,9 +399,9 @@ class _EventDetailsPageState extends State<EventDetailsPage> {
             ),
           ),
           const SizedBox(height: 8),
-          const Text(
-            'Quarterly public grievance hearing covering street lighting repairs, drain desilting, and neighborhood park upkeep.',
-            style: TextStyle(
+          Text(
+            _description,
+            style: const TextStyle(
               color: Color(0xFF4B5563),
               fontSize: 12.5,
               height: 1.45,

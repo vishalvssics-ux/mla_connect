@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mla_connect_/navigation/main_shell.dart';
+import 'package:mla_connect_/services/api_client.dart';
+import 'package:mla_connect_/services/api_service.dart';
 
 
 
@@ -22,7 +24,9 @@ class RedressalStep {
 }
 
 class ComplaintDetailsPage extends StatefulWidget {
-  const ComplaintDetailsPage({super.key});
+  const ComplaintDetailsPage({super.key, this.complaintId});
+
+  final String? complaintId;
 
   @override
   State<ComplaintDetailsPage> createState() => _ComplaintDetailsPageState();
@@ -40,9 +44,19 @@ class _ComplaintDetailsPageState extends State<ComplaintDetailsPage> {
   static const Color _statusBadgeText = Color(0xFF6953B8);
   static const Color _attachmentBg = Color(0xFFF3F5FA);
 
+  String? _loadedId;
+  String _ticketId = '#GRV-4821';
+  String _title = 'Streetlight outage near MG Road';
+  String _category = 'Street Lighting & Power';
+  String _status = 'In Progress';
+  String _location = 'MG Road, opposite Central Market Gate, Ward 12';
+  String _assignedOfficer = 'Rajesh Kulkarni \u2022 Junior Engineer (Electrical)';
+  String _description =
+      'Three LED streetlight poles have been unlit since Monday evening, creating low visibility near the pedestrian crossing outside Central Market.';
+  String _attachmentName = 'mg-road-pole-01.jpg';
   bool _escalated = false;
 
-  final List<RedressalStep> _steps = [
+  List<RedressalStep> _steps = [
     const RedressalStep(
       title: 'Complaint registered',
       subtitle: 'Dec 07, 6:45 PM \u2022 Ticket #GRV-4821 issued',
@@ -65,6 +79,77 @@ class _ComplaintDetailsPageState extends State<ComplaintDetailsPage> {
       state: TimelineStepState.pending,
     ),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadComplaint();
+  }
+
+  TimelineStepState _mapStepState(String? state) {
+    switch (state) {
+      case 'completed':
+        return TimelineStepState.completed;
+      case 'active':
+        return TimelineStepState.active;
+      default:
+        return TimelineStepState.pending;
+    }
+  }
+
+  void _applyComplaint(Map<String, dynamic> c) {
+    _loadedId = c['_id']?.toString();
+    _ticketId = (c['ticketId'] ?? _ticketId).toString();
+    _title = (c['title'] ?? _title).toString();
+    _category = (c['category'] ?? _category).toString();
+    _status = (c['status'] ?? _status).toString();
+    _location = (c['location'] ?? _location).toString();
+    _description = (c['description'] ?? _description).toString();
+    _escalated = c['escalated'] == true;
+
+    final officer = c['assignedOfficer'] as Map<String, dynamic>?;
+    if (officer != null) {
+      final name = (officer['name'] ?? '').toString();
+      final desig = (officer['designation'] ?? '').toString();
+      _assignedOfficer = desig.isNotEmpty ? '$name \u2022 $desig' : name;
+    }
+
+    final photos = (c['photos'] as List<dynamic>?) ?? [];
+    if (photos.isNotEmpty) {
+      final first = photos.first as Map<String, dynamic>;
+      _attachmentName = (first['filename'] ?? _attachmentName).toString();
+    }
+
+    final timeline = (c['timeline'] as List<dynamic>?) ?? [];
+    if (timeline.isNotEmpty) {
+      _steps = timeline.map((raw) {
+        final s = raw as Map<String, dynamic>;
+        return RedressalStep(
+          title: (s['title'] ?? '').toString(),
+          subtitle: (s['subtitle'] ?? '').toString(),
+          state: _mapStepState(s['state']?.toString()),
+        );
+      }).toList();
+    }
+  }
+
+  Future<void> _loadComplaint() async {
+    try {
+      Map<String, dynamic>? complaint;
+      if (widget.complaintId != null && widget.complaintId!.isNotEmpty) {
+        final res = await ApiService.getComplaintById(widget.complaintId!);
+        complaint = res['complaint'] as Map<String, dynamic>?;
+      } else {
+        final res = await ApiService.getComplaints();
+        final list = (res['complaints'] as List<dynamic>?) ?? [];
+        if (list.isNotEmpty) complaint = list.first as Map<String, dynamic>;
+      }
+      if (!mounted || complaint == null) return;
+      setState(() => _applyComplaint(complaint!));
+    } catch (_) {
+      // Keep fallback data if offline
+    }
+  }
 
   void _openFollowUpSheet(BuildContext context) {
     final noteController = TextEditingController();
@@ -126,21 +211,48 @@ class _ComplaintDetailsPageState extends State<ComplaintDetailsPage> {
                 width: double.infinity,
                 height: 44,
                 child: ElevatedButton(
-                  onPressed: () {
+                  onPressed: () async {
                     final text = noteController.text.trim();
                     Navigator.pop(sheetContext);
-                    if (text.isNotEmpty) {
-                      setState(() {
-                        _steps.insert(
-                          3,
-                          RedressalStep(
-                            title: 'Citizen follow-up note added',
-                            subtitle: 'Just now \u2022 "$text"',
-                            state: TimelineStepState.completed,
+                    if (text.isEmpty) return;
+                    if (_loadedId != null) {
+                      try {
+                        final res = await ApiService.addComplaintFollowUp(
+                          _loadedId!,
+                          text,
+                        );
+                        if (!mounted) return;
+                        if (res['complaint'] is Map<String, dynamic>) {
+                          setState(() => _applyComplaint(
+                              res['complaint'] as Map<String, dynamic>));
+                        }
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Follow-up note submitted'),
+                            behavior: SnackBarBehavior.floating,
                           ),
                         );
-                      });
+                        return;
+                      } on ApiException catch (e) {
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(e.message),
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                        return;
+                      }
                     }
+                    setState(() {
+                      _steps.add(
+                        RedressalStep(
+                          title: 'Citizen follow-up note added',
+                          subtitle: 'Just now \u2022 "$text"',
+                          state: TimelineStepState.completed,
+                        ),
+                      );
+                    });
                   },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: _deepTeal,
@@ -163,12 +275,41 @@ class _ComplaintDetailsPageState extends State<ComplaintDetailsPage> {
     );
   }
 
-  void _handleEscalate(BuildContext context) {
+  Future<void> _handleEscalate(BuildContext context) async {
+    if (_loadedId != null) {
+      try {
+        final res = await ApiService.escalateComplaint(_loadedId!);
+        if (!mounted) return;
+        if (res['complaint'] is Map<String, dynamic>) {
+          setState(
+              () => _applyComplaint(res['complaint'] as Map<String, dynamic>));
+        } else {
+          setState(() => _escalated = true);
+        }
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              (res['message'] as String?) ??
+                  'Ticket $_ticketId escalated to Ward Officer',
+            ),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
+      } on ApiException catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message), behavior: SnackBarBehavior.floating),
+        );
+        return;
+      }
+    }
     setState(() => _escalated = true);
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Ticket #GRV-4821 escalated to Ward Officer'),
+      SnackBar(
+        content: Text('Ticket $_ticketId escalated to Ward Officer'),
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -268,21 +409,21 @@ class _ComplaintDetailsPageState extends State<ComplaintDetailsPage> {
                 ),
               ),
               const SizedBox(width: 11),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '#GRV-4821',
-                      style: TextStyle(
+                      _ticketId,
+                      style: const TextStyle(
                         color: Colors.white,
                         fontSize: 15.5,
                         fontWeight: FontWeight.w700,
                         height: 1.2,
                       ),
                     ),
-                    SizedBox(height: 2),
-                    Text(
+                    const SizedBox(height: 2),
+                    const Text(
                       'Ward 12 \u2022 Grievance Ticket',
                       style: TextStyle(
                         color: Color(0xFFC7DFEE),
@@ -302,9 +443,9 @@ class _ComplaintDetailsPageState extends State<ComplaintDetailsPage> {
                   color: _statusBadgeBg,
                   borderRadius: BorderRadius.circular(999),
                 ),
-                child: const Text(
-                  'In Progress',
-                  style: TextStyle(
+                child: Text(
+                  _status,
+                  style: const TextStyle(
                     color: _statusBadgeText,
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
@@ -314,9 +455,9 @@ class _ComplaintDetailsPageState extends State<ComplaintDetailsPage> {
             ],
           ),
           const SizedBox(height: 20),
-          const Text(
-            'Streetlight outage near MG Road',
-            style: TextStyle(
+          Text(
+            _title,
+            style: const TextStyle(
               color: Colors.white,
               fontSize: 22,
               fontWeight: FontWeight.w500,
@@ -325,9 +466,9 @@ class _ComplaintDetailsPageState extends State<ComplaintDetailsPage> {
             ),
           ),
           const SizedBox(height: 6),
-          const Text(
-            'Filed Dec 07, 2026 \u2022 Street Lighting & Power',
-            style: TextStyle(
+          Text(
+            'Category \u2022 $_category',
+            style: const TextStyle(
               color: Color(0xFFCDE1EE),
               fontSize: 12,
             ),
@@ -360,21 +501,21 @@ class _ComplaintDetailsPageState extends State<ComplaintDetailsPage> {
                 ),
               ),
               const SizedBox(width: 10),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    const Text(
                       'Location',
                       style: TextStyle(
                         color: _textSecondary,
                         fontSize: 11.5,
                       ),
                     ),
-                    SizedBox(height: 2),
+                    const SizedBox(height: 2),
                     Text(
-                      'MG Road, opposite Central Market Gate, Ward 12',
-                      style: TextStyle(
+                      _location,
+                      style: const TextStyle(
                         color: _textPrimary,
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
@@ -402,21 +543,21 @@ class _ComplaintDetailsPageState extends State<ComplaintDetailsPage> {
                 ),
               ),
               const SizedBox(width: 10),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    const Text(
                       'Assigned officer',
                       style: TextStyle(
                         color: _textSecondary,
                         fontSize: 11.5,
                       ),
                     ),
-                    SizedBox(height: 2),
+                    const SizedBox(height: 2),
                     Text(
-                      'Rajesh Kulkarni \u2022 Junior Engineer (Electrical)',
-                      style: TextStyle(
+                      _assignedOfficer,
+                      style: const TextStyle(
                         color: _textPrimary,
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
@@ -454,9 +595,9 @@ class _ComplaintDetailsPageState extends State<ComplaintDetailsPage> {
             ),
           ),
           const SizedBox(height: 8),
-          const Text(
-            'Three LED streetlight poles have been unlit since Monday evening, creating low visibility near the pedestrian crossing outside Central Market.',
-            style: TextStyle(
+          Text(
+            _description,
+            style: const TextStyle(
               color: Color(0xFF4B5563),
               fontSize: 12.5,
               height: 1.45,
@@ -467,8 +608,8 @@ class _ComplaintDetailsPageState extends State<ComplaintDetailsPage> {
             onTap: () {
               ScaffoldMessenger.of(context).hideCurrentSnackBar();
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Opening attachment: mg-road-pole-01.jpg'),
+                SnackBar(
+                  content: Text('Opening attachment: $_attachmentName'),
                   behavior: SnackBarBehavior.floating,
                 ),
               );
@@ -481,25 +622,25 @@ class _ComplaintDetailsPageState extends State<ComplaintDetailsPage> {
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: const Color(0xFFE1E6F0)),
               ),
-              child: const Row(
+              child: Row(
                 children: [
-                  Icon(
+                  const Icon(
                     Icons.photo_camera_outlined,
                     size: 16,
                     color: _textPrimary,
                   ),
-                  SizedBox(width: 9),
+                  const SizedBox(width: 9),
                   Expanded(
                     child: Text(
-                      'mg-road-pole-01.jpg',
-                      style: TextStyle(
+                      _attachmentName,
+                      style: const TextStyle(
                         color: _textPrimary,
                         fontSize: 12,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
                   ),
-                  Text(
+                  const Text(
                     'Attached',
                     style: TextStyle(
                       color: _deepTeal,

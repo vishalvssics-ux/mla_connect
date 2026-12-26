@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mla_connect_/navigation/main_shell.dart';
 import 'package:mla_connect_/notification/notification_page.dart';
 import 'package:mla_connect_/schemes&scholarship/schems_scholarship.dart';
+import 'package:mla_connect_/services/api_service.dart';
 
 
 
@@ -58,8 +59,8 @@ class _GovernmentSchemesPageState extends State<GovernmentSchemesPage> {
   SchemeCategory _selectedCategory = SchemeCategory.all;
   String _searchQuery = '';
 
-  static const List<WelfareScheme> _schemes = [
-    WelfareScheme(
+  List<WelfareScheme> _schemes = [
+    const WelfareScheme(
       id: 'sch-1',
       badgeLabel: 'Housing',
       statusLabel: 'Open',
@@ -69,7 +70,7 @@ class _GovernmentSchemesPageState extends State<GovernmentSchemesPage> {
       department: 'Municipal Housing Cell',
       category: SchemeCategory.housing,
     ),
-    WelfareScheme(
+    const WelfareScheme(
       id: 'sch-2',
       badgeLabel: 'Health',
       statusLabel: 'Open',
@@ -79,7 +80,7 @@ class _GovernmentSchemesPageState extends State<GovernmentSchemesPage> {
       department: 'Ward Health Office',
       category: SchemeCategory.health,
     ),
-    WelfareScheme(
+    const WelfareScheme(
       id: 'sch-3',
       badgeLabel: 'Livelihood',
       statusLabel: 'Open',
@@ -89,7 +90,7 @@ class _GovernmentSchemesPageState extends State<GovernmentSchemesPage> {
       department: 'Urban Livelihood Mission',
       category: SchemeCategory.livelihood,
     ),
-    WelfareScheme(
+    const WelfareScheme(
       id: 'sch-4',
       badgeLabel: 'Senior',
       statusLabel: 'Open',
@@ -100,6 +101,51 @@ class _GovernmentSchemesPageState extends State<GovernmentSchemesPage> {
       category: SchemeCategory.senior,
     ),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSchemes();
+  }
+
+  SchemeCategory _mapCategory(String cat) {
+    switch (cat) {
+      case 'Housing':
+        return SchemeCategory.housing;
+      case 'Health':
+        return SchemeCategory.health;
+      case 'Livelihood':
+        return SchemeCategory.livelihood;
+      case 'Senior':
+        return SchemeCategory.senior;
+      default:
+        return SchemeCategory.all;
+    }
+  }
+
+  Future<void> _loadSchemes() async {
+    try {
+      final res = await ApiService.getSchemes(kind: 'scheme');
+      final list = (res['schemes'] as List<dynamic>?) ?? [];
+      if (!mounted || list.isEmpty) return;
+      setState(() {
+        _schemes = list.map((raw) {
+          final s = raw as Map<String, dynamic>;
+          return WelfareScheme(
+            id: (s['_id'] ?? '').toString(),
+            badgeLabel: (s['badgeLabel'] ?? s['category'] ?? 'Scheme').toString(),
+            statusLabel: (s['status'] ?? 'Open').toString(),
+            title: (s['title'] ?? '').toString(),
+            description: (s['description'] ?? '').toString(),
+            department: (s['department'] ?? '').toString(),
+            category: _mapCategory((s['category'] ?? '').toString()),
+          );
+        }).toList();
+      });
+    } catch (_) {
+      // Fallback to local list if offline
+    }
+  }
 
   @override
   void dispose() {
@@ -405,7 +451,7 @@ class _GovernmentSchemesPageState extends State<GovernmentSchemesPage> {
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) => const SchemeScholarshipDetailPage(),
+            builder: (_) => SchemeScholarshipDetailPage(schemeId: scheme.id),
           ),
         ),
         borderRadius: BorderRadius.circular(14),

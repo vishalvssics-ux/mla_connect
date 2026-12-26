@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:mla_connect_/services/api_client.dart';
+import 'package:mla_connect_/services/api_service.dart';
 
 
 
@@ -44,6 +47,8 @@ class _ToofanAlertPageState extends State<ToofanAlertPage> {
 
   ActivityType _selectedActivity = ActivityType.drugDealing;
   bool _keepAnonymous = true;
+  bool _isSending = false;
+  XFile? _attachedMedia;
   String? _attachedMediaName;
   int _selectedNavIndex = 1; // Complaints tab active
 
@@ -62,26 +67,66 @@ class _ToofanAlertPageState extends State<ToofanAlertPage> {
     );
   }
 
-  void _handleAttachMedia(BuildContext context) {
-    setState(() {
-      _attachedMediaName = _attachedMediaName == null
-          ? 'ward12_clip_01.mp4'
-          : null;
-    });
-    _showSnack(
-      context,
-      _attachedMediaName != null
-          ? 'Attached $_attachedMediaName'
-          : 'Removed attachment',
-    );
+  Future<void> _handleAttachMedia(BuildContext context) async {
+    if (_attachedMedia != null) {
+      setState(() {
+        _attachedMedia = null;
+        _attachedMediaName = null;
+      });
+      _showSnack(context, 'Removed attachment');
+      return;
+    }
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 80,
+      );
+      if (picked != null && mounted) {
+        setState(() {
+          _attachedMedia = picked;
+          _attachedMediaName = picked.name;
+        });
+        _showSnack(context, 'Attached ${picked.name}');
+      }
+    } catch (_) {
+      _showSnack(context, 'Unable to select media');
+    }
   }
 
-  void _handleSendAlert(BuildContext context) {
-    final modeText = _keepAnonymous ? 'anonymously' : 'with profile details';
-    _showSnack(
-      context,
-      'Confidential ${_selectedActivity.label.toLowerCase()} alert sent $modeText',
-    );
+  Future<void> _handleSendAlert(BuildContext context) async {
+    final locality = _localityController.text.trim();
+    final timeObserved = _timeObservedController.text.trim();
+    final observation = _observationController.text.trim();
+
+    if (locality.isEmpty || timeObserved.isEmpty || observation.isEmpty) {
+      _showSnack(context, 'Please fill locality, time observed, and details');
+      return;
+    }
+
+    setState(() => _isSending = true);
+    try {
+      final res = await ApiService.submitToofanAlert(
+        activityType: _selectedActivity.label,
+        locality: locality,
+        timeObserved: timeObserved,
+        observation: observation,
+        isAnonymous: _keepAnonymous,
+        media: _attachedMedia,
+      );
+      if (!mounted) return;
+      final alertId = (res['alert'] as Map<String, dynamic>?)?['alertId'];
+      _showSnack(
+        context,
+        alertId != null
+            ? '${res['message']} ($alertId)'
+            : (res['message'] as String?) ?? 'Confidential alert sent',
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      _showSnack(context, e.message);
+    } finally {
+      if (mounted) setState(() => _isSending = false);
+    }
   }
 
   @override
@@ -558,11 +603,11 @@ class _ToofanAlertPageState extends State<ToofanAlertPage> {
       width: double.infinity,
       height: 46,
       child: ElevatedButton.icon(
-        onPressed: () => _handleSendAlert(context),
+        onPressed: _isSending ? null : () => _handleSendAlert(context),
         icon: const Icon(Icons.send_outlined, size: 17),
-        label: const Text(
-          'Send confidential alert to MLA',
-          style: TextStyle(
+        label: Text(
+          _isSending ? 'Sending alert...' : 'Send confidential alert to MLA',
+          style: const TextStyle(
             fontSize: 13.5,
             fontWeight: FontWeight.w600,
           ),

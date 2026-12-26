@@ -9,6 +9,7 @@ import 'package:mla_connect_/navigation/main_shell.dart';
 import 'package:mla_connect_/notification/notification_page.dart';
 import 'package:mla_connect_/scholarship%20page/scholarship_page.dart';
 import 'package:mla_connect_/secure%20authentication/secure_authentication.dart';
+import 'package:mla_connect_/services/api_client.dart';
 import 'package:mla_connect_/toofan%20alert/toofan_alert.dart';
 import 'package:mla_connect_/upcoming%20event/upcoming_event.dart';
 import 'package:mla_connect_/user%20profile/user_profile.dart';
@@ -413,11 +414,14 @@ class _QuickAccessMenuPageState extends State<QuickAccessMenuPage> {
   }
 
   Widget _buildAccountAlertsCard(BuildContext context) {
+    final user = ApiClient.instance.currentUser;
+    final userName = (user?['fullName'] ?? 'Ananya Deshmukh').toString();
+    final userWard = (user?['ward'] ?? 'Ward 12').toString();
     final rows = [
       _AccountRowData(
         icon: Icons.person_outline_rounded,
         title: 'User profile',
-        subtitle: 'Ananya Deshmukh \u2022 Ward 12',
+        subtitle: '$userName \u2022 $userWard',
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(

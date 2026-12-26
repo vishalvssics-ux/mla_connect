@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:mla_connect_/event%20&%20date/event_date.dart';
 import 'package:mla_connect_/navigation/main_shell.dart';
+import 'package:mla_connect_/services/api_client.dart';
+import 'package:mla_connect_/services/api_service.dart';
 
 
 
@@ -41,6 +43,44 @@ class _ContactMlaOfficePageState extends State<ContactMlaOfficePage> {
   );
 
   MlaInquiryTopic _selectedTopic = MlaInquiryTopic.appointment;
+  bool _isSending = false;
+
+  String _mlaName = 'Vikramaditya Deshpande';
+  String _initials = 'VD';
+  String _constituency = 'Central Constituency';
+  String _deskTitle = 'Public Grievance & Development Desk';
+  String _helpline = '+91 20 2553 8410';
+  String _officeEmail = 'mla.central@nagarseva.gov.in';
+  String _officeAddress =
+      'Constituency Bhavan, 14 MG Road, Shivaji Nagar, Pune 411005';
+  String _visitingHours =
+      'Mon \u2013 Sat \u2022 10:00 AM \u2013 2:00 PM & 4:00 PM \u2013 6:30 PM';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadOffice();
+  }
+
+  Future<void> _loadOffice() async {
+    try {
+      final res = await ApiService.getMlaOffice();
+      final office = res['office'] as Map<String, dynamic>?;
+      if (!mounted || office == null) return;
+      setState(() {
+        _mlaName = (office['mlaName'] ?? _mlaName).toString();
+        _initials = (office['initials'] ?? _initials).toString();
+        _constituency = (office['constituency'] ?? _constituency).toString();
+        _deskTitle = (office['deskTitle'] ?? _deskTitle).toString();
+        _helpline = (office['helpline'] ?? _helpline).toString();
+        _officeEmail = (office['email'] ?? _officeEmail).toString();
+        _officeAddress = (office['address'] ?? _officeAddress).toString();
+        _visitingHours = (office['visitingHours'] ?? _visitingHours).toString();
+      });
+    } catch (_) {
+      // Keep fallback office info
+    }
+  }
 
   @override
   void dispose() {
@@ -56,12 +96,35 @@ class _ContactMlaOfficePageState extends State<ContactMlaOfficePage> {
     );
   }
 
-  void _handleSendMessage(BuildContext context) {
+  Future<void> _handleSendMessage(BuildContext context) async {
     final subject = _subjectController.text.trim();
-    _showSnack(
-      context,
-      '${_selectedTopic.label} request sent to MLA office${subject.isNotEmpty ? ': $subject' : ''}',
-    );
+    final message = _messageController.text.trim();
+    if (subject.isEmpty || message.isEmpty) {
+      _showSnack(context, 'Please enter both subject and message');
+      return;
+    }
+
+    setState(() => _isSending = true);
+    try {
+      final res = await ApiService.sendMlaMessage(
+        topic: _selectedTopic.label,
+        subject: subject,
+        message: message,
+      );
+      if (!mounted) return;
+      final ref = (res['mlaMessage'] as Map<String, dynamic>?)?['referenceId'];
+      _showSnack(
+        context,
+        ref != null
+            ? '${_selectedTopic.label} request sent (Ref: $ref)'
+            : (res['message'] as String?) ?? 'Request sent to MLA office',
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      _showSnack(context, e.message);
+    } finally {
+      if (mounted) setState(() => _isSending = false);
+    }
   }
 
   @override
@@ -255,9 +318,9 @@ class _ContactMlaOfficePageState extends State<ContactMlaOfficePage> {
               shape: BoxShape.circle,
             ),
             alignment: Alignment.center,
-            child: const Text(
-              'VD',
-              style: TextStyle(
+            child: Text(
+              _initials,
+              style: const TextStyle(
                 color: Colors.white,
                 fontSize: 14,
                 fontWeight: FontWeight.w700,
@@ -265,30 +328,30 @@ class _ContactMlaOfficePageState extends State<ContactMlaOfficePage> {
             ),
           ),
           const SizedBox(width: 12),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Vikramaditya Deshpande',
-                  style: TextStyle(
+                  _mlaName,
+                  style: const TextStyle(
                     color: _textPrimary,
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                SizedBox(height: 2),
+                const SizedBox(height: 2),
                 Text(
-                  'MLA \u2022 Central Constituency',
-                  style: TextStyle(
+                  'MLA \u2022 $_constituency',
+                  style: const TextStyle(
                     color: _textSecondary,
                     fontSize: 11.5,
                   ),
                 ),
-                SizedBox(height: 3),
+                const SizedBox(height: 3),
                 Text(
-                  'Public Grievance & Development Desk',
-                  style: TextStyle(
+                  _deskTitle,
+                  style: const TextStyle(
                     color: _deepTeal,
                     fontSize: 11.5,
                     fontWeight: FontWeight.w600,
@@ -325,21 +388,21 @@ class _ContactMlaOfficePageState extends State<ContactMlaOfficePage> {
                 ),
               ),
               const SizedBox(width: 10),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    const Text(
                       'Office helpline',
                       style: TextStyle(
                         color: _textSecondary,
                         fontSize: 11.5,
                       ),
                     ),
-                    SizedBox(height: 2),
+                    const SizedBox(height: 2),
                     Text(
-                      '+91  20  2553  8410',
-                      style: TextStyle(
+                      _helpline,
+                      style: const TextStyle(
                         fontFamily: 'monospace',
                         color: _textPrimary,
                         fontSize: 12.5,
@@ -354,7 +417,7 @@ class _ContactMlaOfficePageState extends State<ContactMlaOfficePage> {
                 child: ElevatedButton(
                   onPressed: () => _showSnack(
                     context,
-                    'Dialling MLA Office helpline (+91 20 2553 8410)...',
+                    'Dialling MLA Office helpline ($_helpline)...',
                   ),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: _deepTeal,
@@ -380,30 +443,28 @@ class _ContactMlaOfficePageState extends State<ContactMlaOfficePage> {
             padding: EdgeInsets.symmetric(vertical: 11),
             child: Divider(height: 1, color: _borderColor),
           ),
-          const _OfficeInfoRow(
+          _OfficeInfoRow(
             icon: Icons.mail_outline_rounded,
             label: 'Official email',
-            value: 'mla.central@nagarseva.gov.in',
+            value: _officeEmail,
           ),
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 11),
             child: Divider(height: 1, color: _borderColor),
           ),
-          const _OfficeInfoRow(
+          _OfficeInfoRow(
             icon: Icons.location_on_outlined,
             label: 'Constituency office',
-            value:
-                'Constituency Bhavan, 14 MG Road, Shivaji Nagar, Pune 411005',
+            value: _officeAddress,
           ),
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 11),
             child: Divider(height: 1, color: _borderColor),
           ),
-          const _OfficeInfoRow(
+          _OfficeInfoRow(
             icon: Icons.schedule_outlined,
             label: 'Visiting hours',
-            value:
-                'Mon \u2013 Sat \u2022 10:00 AM \u2013 2:00 PM & 4:00 PM \u2013 6:30 PM',
+            value: _visitingHours,
           ),
         ],
       ),
@@ -531,11 +592,11 @@ class _ContactMlaOfficePageState extends State<ContactMlaOfficePage> {
             width: double.infinity,
             height: 46,
             child: ElevatedButton.icon(
-              onPressed: () => _handleSendMessage(context),
+              onPressed: _isSending ? null : () => _handleSendMessage(context),
               icon: const Icon(Icons.send_outlined, size: 17),
-              label: const Text(
-                'Send to MLA office',
-                style: TextStyle(
+              label: Text(
+                _isSending ? 'Sending...' : 'Send to MLA office',
+                style: const TextStyle(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w600,
                 ),

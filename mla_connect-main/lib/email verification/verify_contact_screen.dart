@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:mla_connect_/navigation/main_shell.dart';
+import 'package:mla_connect_/services/api_client.dart';
+import 'package:mla_connect_/services/api_service.dart';
 
 enum VerificationChannel { sms, email }
 
@@ -8,6 +11,8 @@ class VerifyContactScreen extends StatefulWidget {
   const VerifyContactScreen({
     super.key,
     this.initialChannel = VerificationChannel.sms,
+    this.contact,
+    this.purpose = 'verify_contact',
     this.maskedPhone = '+91 98201 ••••20',
     this.maskedEmail = 'n••••@nagarseva.gov.in',
     this.initialSeconds = 42,
@@ -18,6 +23,8 @@ class VerifyContactScreen extends StatefulWidget {
   });
 
   final VerificationChannel initialChannel;
+  final String? contact;
+  final String purpose;
   final String maskedPhone;
   final String maskedEmail;
   final int initialSeconds;
@@ -55,11 +62,6 @@ class _VerifyContactScreenState extends State<VerifyContactScreen> {
     _secondsRemaining = widget.initialSeconds;
     _controllers = List.generate(_otpLength, (_) => TextEditingController());
     _focusNodes = List.generate(_otpLength, (_) => FocusNode());
-
-    // Optional sample prefill matching the screenshot's first 3 digits ("4", "8", "2")
-    _controllers[0].text = '4';
-    _controllers[1].text = '8';
-    _controllers[2].text = '2';
 
     _startTimer();
   }
@@ -114,23 +116,108 @@ class _VerifyContactScreenState extends State<VerifyContactScreen> {
     _startTimer(widget.initialSeconds);
   }
 
+  String get _activeContact {
+    if (widget.contact != null && widget.contact!.isNotEmpty) {
+      return widget.contact!;
+    }
+    return _channel == VerificationChannel.sms
+        ? widget.maskedPhone
+        : widget.maskedEmail;
+  }
+
   Future<void> _handleResend() async {
     if (_secondsRemaining > 0) return;
     _clearCode();
     _startTimer(widget.initialSeconds);
     if (widget.onResend != null) {
       await widget.onResend!(_channel);
-    } else if (mounted) {
+      return;
+    }
+    try {
+      final res = await ApiService.sendOtp(
+        contact: _activeContact,
+        channel: _channel.name,
+        purpose: widget.purpose,
+      );
+      if (!mounted) return;
+      final devOtp = res['devOtp'];
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            _channel == VerificationChannel.sms
-                ? 'New SMS code sent to ${widget.maskedPhone}'
-                : 'New verification code sent to ${widget.maskedEmail}',
+            devOtp != null
+                ? 'New code sent to $_activeContact (Dev OTP: $devOtp)'
+                : 'New verification code sent to $_activeContact',
           ),
         ),
       );
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message)),
+        );
+      }
     }
+  }
+
+  Future<void> _showNewPasswordDialog(String code) async {
+    final newPassController = TextEditingController();
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Set new password'),
+          content: TextField(
+            controller: newPassController,
+            obscureText: true,
+            decoration: const InputDecoration(
+              labelText: 'New password (min 8 characters)',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                final newPass = newPassController.text;
+                if (newPass.length < 8) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Password must have at least 8 characters'),
+                    ),
+                  );
+                  return;
+                }
+                try {
+                  await ApiService.resetPassword(
+                    contact: _activeContact,
+                    channel: _channel.name,
+                    code: code,
+                    newPassword: newPass,
+                  );
+                  if (!mounted) return;
+                  Navigator.pop(dialogContext);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Password reset successfully! Please sign in.'),
+                    ),
+                  );
+                  Navigator.pop(context);
+                  Navigator.maybePop(context);
+                } on ApiException catch (e) {
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(e.message)),
+                  );
+                }
+              },
+              child: const Text('Reset password'),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   Future<void> _handleVerify() async {
@@ -139,9 +226,38 @@ class _VerifyContactScreenState extends State<VerifyContactScreen> {
     try {
       if (widget.onVerify != null) {
         await widget.onVerify!(_channel, _code);
-      } else if (mounted) {
+        return;
+      }
+      if (widget.purpose == 'password_reset') {
+        await _showNewPasswordDialog(_code);
+        return;
+      }
+
+      await ApiService.verifyOtp(
+        contact: _activeContact,
+        code: _code,
+        channel: _channel.name,
+        purpose: widget.purpose,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Verification successful')),
+      );
+      if (widget.purpose == 'login') {
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(
+            settings: const RouteSettings(name: MainShell.routeName),
+            builder: (_) => const MainShell(),
+          ),
+          (route) => false,
+        );
+      } else {
+        Navigator.maybePop(context);
+      }
+    } on ApiException catch (e) {
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Verified code $_code via ${_channel.name.toUpperCase()}')),
+          SnackBar(content: Text(e.message)),
         );
       }
     } finally {

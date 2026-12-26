@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:mla_connect_/main.dart';
 import 'package:mla_connect_/navigation/main_shell.dart';
+import 'package:mla_connect_/services/api_client.dart';
+import 'package:mla_connect_/services/api_service.dart';
 
 class CitizenProfilePage extends StatefulWidget {
   const CitizenProfilePage({super.key});
@@ -24,17 +26,161 @@ class _CitizenProfilePageState extends State<CitizenProfilePage> {
   final _phoneController = TextEditingController(text: '+91 98201 44120');
   final _emailController = TextEditingController(text: 'ananya@ward12.in');
 
-  final List<String> _wards = const [
+  final List<String> _wards = [
     'Ward 12 — Shivaji Nagar',
+    'Ward 12 - Shivaji Nagar',
     'Ward 08 — Koregaon Park',
+    'Ward 13',
+    'Ward 14',
+    'Ward 15',
     'Ward 15 — Kothrud',
     'Ward 19 — Viman Nagar',
   ];
   String _selectedWard = 'Ward 12 — Shivaji Nagar';
+  String _citizenId = 'NS-20491';
 
   bool _passkeyEnabled = true;
   bool _twoFactorSmsEnabled = true;
   bool _showLogoutConfirm = false;
+  bool _isSaving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProfile();
+  }
+
+  Future<void> _loadProfile() async {
+    final cached = ApiClient.instance.currentUser;
+    if (cached != null) _applyUser(cached);
+    try {
+      final res = await ApiService.getProfile();
+      if (!mounted) return;
+      if (res['user'] is Map<String, dynamic>) {
+        setState(() => _applyUser(res['user'] as Map<String, dynamic>));
+      }
+    } catch (_) {
+      // Fallback to cached values
+    }
+  }
+
+  void _applyUser(Map<String, dynamic> user) {
+    _nameController.text = (user['fullName'] ?? _nameController.text).toString();
+    _phoneController.text = (user['mobile'] ?? _phoneController.text).toString();
+    _emailController.text = (user['email'] ?? _emailController.text).toString();
+    _citizenId = (user['citizenId'] ?? _citizenId).toString();
+    final ward = (user['ward'] ?? '').toString();
+    if (ward.isNotEmpty) {
+      if (!_wards.contains(ward)) _wards.add(ward);
+      _selectedWard = ward;
+    }
+    _passkeyEnabled = user['passkeyEnabled'] == true;
+    _twoFactorSmsEnabled = user['twoFactorSmsEnabled'] == true;
+  }
+
+  Future<void> _saveProfileChanges() async {
+    setState(() => _isSaving = true);
+    try {
+      await ApiService.updateProfile({
+        'fullName': _nameController.text.trim(),
+        'mobile': _phoneController.text.trim(),
+        'email': _emailController.text.trim(),
+        'ward': _selectedWard,
+        'passkeyEnabled': _passkeyEnabled,
+        'twoFactorSmsEnabled': _twoFactorSmsEnabled,
+      });
+      _showSnack('Profile changes saved for ${_nameController.text.trim()}');
+    } on ApiException catch (e) {
+      _showSnack(e.message);
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  Future<void> _openUpdatePasswordSheet() async {
+    final currentCtrl = TextEditingController();
+    final newCtrl = TextEditingController();
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) {
+        return Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            18,
+            20,
+            MediaQuery.of(sheetCtx).viewInsets.bottom + 24,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Update password',
+                style: TextStyle(
+                  color: textDark,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: currentCtrl,
+                obscureText: true,
+                decoration: InputDecoration(
+                  labelText: 'Current password',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: newCtrl,
+                obscureText: true,
+                decoration: InputDecoration(
+                  labelText: 'New password (min 8 characters)',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                height: 44,
+                child: ElevatedButton(
+                  onPressed: () async {
+                    try {
+                      await ApiService.updatePassword(
+                        currentPassword: currentCtrl.text,
+                        newPassword: newCtrl.text,
+                      );
+                      if (!mounted) return;
+                      Navigator.pop(sheetCtx);
+                      _showSnack('Password updated successfully');
+                    } on ApiException catch (e) {
+                      Navigator.pop(sheetCtx);
+                      _showSnack(e.message);
+                    }
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: primaryTeal,
+                    foregroundColor: Colors.white,
+                  ),
+                  child: const Text('Save new password'),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
 
   @override
   void dispose() {
@@ -217,9 +363,9 @@ class _CitizenProfilePageState extends State<CitizenProfilePage> {
                           ),
                         ),
                         const SizedBox(height: 4),
-                        const Text(
-                          'Ward 12  •  ID: NS-20491',
-                          style: TextStyle(
+                        Text(
+                          '$_selectedWard  •  ID: $_citizenId',
+                          style: const TextStyle(
                             color: Color(0xFFCCE1EC),
                             fontSize: 13,
                           ),
@@ -333,7 +479,7 @@ class _CitizenProfilePageState extends State<CitizenProfilePage> {
             width: double.infinity,
             height: 46,
             child: ElevatedButton(
-              onPressed: () => _showSnack('Profile changes saved for ${_nameController.text}'),
+              onPressed: _isSaving ? null : _saveProfileChanges,
               style: ElevatedButton.styleFrom(
                 backgroundColor: primaryTeal,
                 foregroundColor: Colors.white,
@@ -342,9 +488,9 @@ class _CitizenProfilePageState extends State<CitizenProfilePage> {
                   borderRadius: BorderRadius.circular(10),
                 ),
               ),
-              child: const Text(
-                'Save profile changes',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+              child: Text(
+                _isSaving ? 'Saving...' : 'Save profile changes',
+                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
               ),
             ),
           ),
@@ -429,7 +575,12 @@ class _CitizenProfilePageState extends State<CitizenProfilePage> {
             title: 'Passkey & biometric login',
             subtitle: 'Unlock quickly on this device',
             value: _passkeyEnabled,
-            onChanged: (val) => setState(() => _passkeyEnabled = val),
+            onChanged: (val) async {
+              setState(() => _passkeyEnabled = val);
+              try {
+                await ApiService.updateProfile({'passkeyEnabled': val});
+              } catch (_) {}
+            },
           ),
           const Divider(height: 24, color: fieldBorder),
           _buildSecurityToggleRow(
@@ -437,14 +588,19 @@ class _CitizenProfilePageState extends State<CitizenProfilePage> {
             title: 'Two-factor SMS verification',
             subtitle: 'Require OTP on new devices',
             value: _twoFactorSmsEnabled,
-            onChanged: (val) => setState(() => _twoFactorSmsEnabled = val),
+            onChanged: (val) async {
+              setState(() => _twoFactorSmsEnabled = val);
+              try {
+                await ApiService.updateProfile({'twoFactorSmsEnabled': val});
+              } catch (_) {}
+            },
           ),
           const SizedBox(height: 18),
           SizedBox(
             width: double.infinity,
             height: 44,
             child: OutlinedButton.icon(
-              onPressed: () => _showSnack('Update password flow opened'),
+              onPressed: _openUpdatePasswordSheet,
               icon: const Icon(Icons.history, size: 18, color: primaryTeal),
               label: const Text(
                 'Update password',
@@ -582,8 +738,10 @@ class _CitizenProfilePageState extends State<CitizenProfilePage> {
                       child: SizedBox(
                         height: 38,
                         child: ElevatedButton(
-                          onPressed: () {
+                          onPressed: () async {
                             setState(() => _showLogoutConfirm = false);
+                            await ApiService.logout();
+                            if (!mounted) return;
                             Navigator.of(context).pushAndRemoveUntil(
                               MaterialPageRoute(
                                 builder: (_) => const LoginScreen(),

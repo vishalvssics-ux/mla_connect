@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:mla_connect_/event%20details/event_details.dart';
 import 'package:mla_connect_/navigation/main_shell.dart';
+import 'package:mla_connect_/services/api_client.dart';
+import 'package:mla_connect_/services/api_service.dart';
 
 
 enum EventCategory {
@@ -59,8 +61,8 @@ class _UpcomingEventsPageState extends State<UpcomingEventsPage> {
   EventCategory _selectedCategory = EventCategory.all;
   final Set<String> _rsvpedEventIds = <String>{};
 
-  static const List<WardEvent> _events = [
-    WardEvent(
+  List<WardEvent> _events = [
+    const WardEvent(
       id: 'evt-1',
       month: 'DEC',
       day: '14',
@@ -71,7 +73,7 @@ class _UpcomingEventsPageState extends State<UpcomingEventsPage> {
       note: 'Open to all Ward 12 residents',
       category: EventCategory.townhall,
     ),
-    WardEvent(
+    const WardEvent(
       id: 'evt-2',
       month: 'DEC',
       day: '18',
@@ -82,7 +84,7 @@ class _UpcomingEventsPageState extends State<UpcomingEventsPage> {
       note: 'Free BP & eye screening',
       category: EventCategory.health,
     ),
-    WardEvent(
+    const WardEvent(
       id: 'evt-3',
       month: 'DEC',
       day: '21',
@@ -95,6 +97,68 @@ class _UpcomingEventsPageState extends State<UpcomingEventsPage> {
     ),
   ];
 
+  static const List<String> _months = [
+    'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN',
+    'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadEvents();
+  }
+
+  EventCategory _mapCategory(String cat) {
+    switch (cat) {
+      case 'Townhall':
+        return EventCategory.townhall;
+      case 'Health':
+        return EventCategory.health;
+      case 'Community':
+        return EventCategory.community;
+      default:
+        return EventCategory.all;
+    }
+  }
+
+  Future<void> _loadEvents() async {
+    try {
+      final res = await ApiService.getEvents();
+      final list = (res['events'] as List<dynamic>?) ?? [];
+      if (!mounted || list.isEmpty) return;
+      final loaded = <WardEvent>[];
+      final rsvps = <String>{};
+      for (final raw in list) {
+        final e = raw as Map<String, dynamic>;
+        final id = (e['_id'] ?? '').toString();
+        final dateStr = (e['eventDate'] ?? '').toString();
+        final dt = DateTime.tryParse(dateStr) ?? DateTime(2026, 12, 14);
+        if (e['isRsvped'] == true) rsvps.add(id);
+        loaded.add(
+          WardEvent(
+            id: id,
+            month: _months[dt.month - 1],
+            day: dt.day.toString().padLeft(2, '0'),
+            badgeLabel: (e['badgeLabel'] ?? e['category'] ?? 'Event').toString(),
+            time: (e['startTime'] ?? '').toString(),
+            title: (e['title'] ?? '').toString(),
+            venue: (e['venue'] ?? '').toString(),
+            note: (e['note'] ?? '').toString(),
+            category: _mapCategory((e['category'] ?? '').toString()),
+          ),
+        );
+      }
+      setState(() {
+        _events = loaded;
+        _rsvpedEventIds
+          ..clear()
+          ..addAll(rsvps);
+      });
+    } catch (_) {
+      // Keep fallback events
+    }
+  }
+
   List<WardEvent> get _filteredEvents {
     if (_selectedCategory == EventCategory.all) {
       return _events;
@@ -104,7 +168,36 @@ class _UpcomingEventsPageState extends State<UpcomingEventsPage> {
         .toList();
   }
 
-  void _toggleRsvp(BuildContext context, WardEvent event) {
+  Future<void> _toggleRsvp(BuildContext context, WardEvent event) async {
+    if (!event.id.startsWith('evt-')) {
+      try {
+        final res = await ApiService.toggleEventRsvp(event.id);
+        if (!mounted) return;
+        setState(() {
+          if (res['isRsvped'] == true) {
+            _rsvpedEventIds.add(event.id);
+          } else {
+            _rsvpedEventIds.remove(event.id);
+          }
+        });
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              (res['message'] as String?) ?? 'RSVP updated for ${event.title}',
+            ),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
+      } on ApiException catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message), behavior: SnackBarBehavior.floating),
+        );
+        return;
+      }
+    }
     setState(() {
       if (_rsvpedEventIds.contains(event.id)) {
         _rsvpedEventIds.remove(event.id);
@@ -355,8 +448,8 @@ class _UpcomingEventsPageState extends State<UpcomingEventsPage> {
       child: InkWell(
         onTap: () => Navigator.push(
           context,
-          MaterialPageRoute(builder: (_) => const EventDetailsPage()),
-        ),
+          MaterialPageRoute(builder: (_) => EventDetailsPage(eventId: event.id)),
+        ).then((_) => _loadEvents()),
         borderRadius: BorderRadius.circular(14),
         child: Container(
           width: double.infinity,
