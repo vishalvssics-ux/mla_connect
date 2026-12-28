@@ -185,7 +185,7 @@ class AppBottomNavBar extends StatelessWidget {
                     items[index].label,
                     style: TextStyle(
                       color: color,
-                      fontSize: 11,
+                      fontSize: 13,
                       fontWeight:
                           isSelected ? FontWeight.w600 : FontWeight.w500,
                     ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mla_connect_/navigation/main_shell.dart';
-import 'package:mla_connect_/services/api_service.dart';
+import 'package:mla_connect_/providers/mla_provider.dart';
+import 'package:provider/provider.dart';
 
 
 class HelplineItem {
@@ -37,43 +38,12 @@ class _EmergencyContactsPageState extends State<EmergencyContactsPage> {
   static const Color _sosCardBorder = Color(0xFFF4B6B6);
   static const Color _iconTileBg = Color(0xFFE3E2FC);
 
-  List<HelplineItem> _helplines = [
-    const HelplineItem(
-      title: 'Police Control Room',
-      subtitle: '100 \u2022 24x7',
-      phoneNumber: '100',
-      icon: Icons.security_outlined,
-    ),
-    const HelplineItem(
-      title: 'Fire & Rescue',
-      subtitle: '101 \u2022 24x7',
-      phoneNumber: '101',
-      icon: Icons.local_fire_department_outlined,
-    ),
-    const HelplineItem(
-      title: 'Ambulance & Medical',
-      subtitle: '108 \u2022 24x7',
-      phoneNumber: '108',
-      icon: Icons.medical_services_outlined,
-    ),
-    const HelplineItem(
-      title: 'Water & Drain Control',
-      subtitle: '1916 \u2022 Municipal',
-      phoneNumber: '1916',
-      icon: Icons.water_drop_outlined,
-    ),
-    const HelplineItem(
-      title: 'Ward 12 Disaster Desk',
-      subtitle: '020-2550-1100',
-      phoneNumber: '020-2550-1100',
-      icon: Icons.support_agent_outlined,
-    ),
-  ];
-
   @override
   void initState() {
     super.initState();
-    _loadContacts();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<MlaProvider>().fetchEmergencyContacts();
+    });
   }
 
   IconData _iconFor(String name) {
@@ -93,25 +63,16 @@ class _EmergencyContactsPageState extends State<EmergencyContactsPage> {
     }
   }
 
-  Future<void> _loadContacts() async {
-    try {
-      final res = await ApiService.getEmergencyContacts();
-      final list = (res['helplines'] as List<dynamic>?) ?? [];
-      if (!mounted || list.isEmpty) return;
-      setState(() {
-        _helplines = list.map((raw) {
-          final c = raw as Map<String, dynamic>;
-          return HelplineItem(
-            title: (c['title'] ?? '').toString(),
-            subtitle: (c['subtitle'] ?? '').toString(),
-            phoneNumber: (c['phoneNumber'] ?? '').toString(),
-            icon: _iconFor((c['icon'] ?? '').toString()),
-          );
-        }).toList();
-      });
-    } catch (_) {
-      // Keep fallback helplines
-    }
+  List<HelplineItem> get _helplines {
+    final list = context.watch<MlaProvider>().emergencyContacts;
+    return list.map((c) {
+      return HelplineItem(
+        title: (c['title'] ?? '').toString(),
+        subtitle: (c['subtitle'] ?? '').toString(),
+        phoneNumber: (c['phoneNumber'] ?? '').toString(),
+        icon: _iconFor((c['icon'] ?? '').toString()),
+      );
+    }).toList();
   }
 
   void _triggerCall(BuildContext context, String label, String number) {
@@ -127,25 +88,19 @@ class _EmergencyContactsPageState extends State<EmergencyContactsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF1C1E22),
+      backgroundColor: const Color(0xFFF6F7FA),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
+            constraints: const BoxConstraints(maxWidth: double.infinity),
             child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              margin: EdgeInsets.zero,
               decoration: BoxDecoration(
                 color: _pageBg,
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.35),
-                    blurRadius: 24,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
+                borderRadius: BorderRadius.zero,
+                boxShadow: const [],
               ),
-              clipBehavior: Clip.antiAlias,
+              clipBehavior: Clip.none,
               child: Column(
                 children: [
                   Expanded(
@@ -251,7 +206,7 @@ class _EmergencyContactsPageState extends State<EmergencyContactsPage> {
                       'Ward 12 \u2022 Rapid Response',
                       style: TextStyle(
                         color: Color(0xFFC7DFEE),
-                        fontSize: 11.5,
+                        fontSize: 13,
                         height: 1.2,
                       ),
                     ),
@@ -278,7 +233,7 @@ class _EmergencyContactsPageState extends State<EmergencyContactsPage> {
                       '24x7',
                       style: TextStyle(
                         color: Colors.white,
-                        fontSize: 11,
+                        fontSize: 13,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -302,7 +257,7 @@ class _EmergencyContactsPageState extends State<EmergencyContactsPage> {
             'One-tap access to national emergency lines and Ward 12 civic control rooms.',
             style: TextStyle(
               color: Color(0xFFCDE1EE),
-              fontSize: 12.5,
+              fontSize: 13.5,
               height: 1.4,
             ),
           ),
@@ -337,7 +292,7 @@ class _EmergencyContactsPageState extends State<EmergencyContactsPage> {
                   'SOS',
                   style: TextStyle(
                     color: Colors.white,
-                    fontSize: 12,
+                    fontSize: 13.5,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 0.5,
                   ),
@@ -361,7 +316,7 @@ class _EmergencyContactsPageState extends State<EmergencyContactsPage> {
                       'Call 112 immediately for police, fire, or medical emergencies anywhere in your ward.',
                       style: TextStyle(
                         color: Color(0xFF4B5563),
-                        fontSize: 12,
+                        fontSize: 13.5,
                         height: 1.42,
                       ),
                     ),
@@ -381,7 +336,7 @@ class _EmergencyContactsPageState extends State<EmergencyContactsPage> {
               label: const Text(
                 'Call 112 now',
                 style: TextStyle(
-                  fontSize: 13.5,
+                  fontSize: 14.5,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -428,7 +383,7 @@ class _EmergencyContactsPageState extends State<EmergencyContactsPage> {
                   item.title,
                   style: const TextStyle(
                     color: _textPrimary,
-                    fontSize: 13,
+                    fontSize: 14,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -437,7 +392,7 @@ class _EmergencyContactsPageState extends State<EmergencyContactsPage> {
                   item.subtitle,
                   style: const TextStyle(
                     color: _textSecondary,
-                    fontSize: 11.5,
+                    fontSize: 13,
                   ),
                 ),
               ],

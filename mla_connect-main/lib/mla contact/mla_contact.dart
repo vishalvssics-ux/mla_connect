@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:mla_connect_/event%20&%20date/event_date.dart';
 import 'package:mla_connect_/navigation/main_shell.dart';
-import 'package:mla_connect_/services/api_client.dart';
-import 'package:mla_connect_/services/api_service.dart';
+import 'package:mla_connect_/providers/mla_provider.dart';
+import 'package:provider/provider.dart';
 
 
 
@@ -34,52 +34,42 @@ class _ContactMlaOfficePageState extends State<ContactMlaOfficePage> {
   static const Color _mlaBannerBg = Color(0xFFE2E0FB);
   static const Color _fieldFill = Color(0xFFF4F6FA);
 
-  final TextEditingController _subjectController = TextEditingController(
-    text: 'Request for Ward 12 streetlight inspection',
-  );
-  final TextEditingController _messageController = TextEditingController(
-    text:
-        'Respected Sir, requesting a 10-minute slot regarding pending LED pole installation near Gandhi Chowk.',
-  );
+  final TextEditingController _subjectController = TextEditingController();
+  final TextEditingController _messageController = TextEditingController();
 
   MlaInquiryTopic _selectedTopic = MlaInquiryTopic.appointment;
   bool _isSending = false;
 
-  String _mlaName = 'Vikramaditya Deshpande';
-  String _initials = 'VD';
-  String _constituency = 'Central Constituency';
-  String _deskTitle = 'Public Grievance & Development Desk';
-  String _helpline = '+91 20 2553 8410';
-  String _officeEmail = 'mla.central@nagarseva.gov.in';
-  String _officeAddress =
-      'Constituency Bhavan, 14 MG Road, Shivaji Nagar, Pune 411005';
-  String _visitingHours =
-      'Mon \u2013 Sat \u2022 10:00 AM \u2013 2:00 PM & 4:00 PM \u2013 6:30 PM';
+  String _mlaName = '';
+  String _initials = 'MLA';
+  String _constituency = '';
+  String _deskTitle = '';
+  String _helpline = '';
+  String _officeEmail = '';
+  String _officeAddress = '';
+  String _visitingHours = '';
 
   @override
   void initState() {
     super.initState();
-    _loadOffice();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadOffice());
   }
 
   Future<void> _loadOffice() async {
-    try {
-      final res = await ApiService.getMlaOffice();
-      final office = res['office'] as Map<String, dynamic>?;
-      if (!mounted || office == null) return;
-      setState(() {
-        _mlaName = (office['mlaName'] ?? _mlaName).toString();
-        _initials = (office['initials'] ?? _initials).toString();
-        _constituency = (office['constituency'] ?? _constituency).toString();
-        _deskTitle = (office['deskTitle'] ?? _deskTitle).toString();
-        _helpline = (office['helpline'] ?? _helpline).toString();
-        _officeEmail = (office['email'] ?? _officeEmail).toString();
-        _officeAddress = (office['address'] ?? _officeAddress).toString();
-        _visitingHours = (office['visitingHours'] ?? _visitingHours).toString();
-      });
-    } catch (_) {
-      // Keep fallback office info
-    }
+    final provider = context.read<MlaProvider>();
+    await provider.fetchMlaOffice();
+    final office = provider.mlaOffice;
+    if (!mounted || office == null) return;
+    setState(() {
+      _mlaName = (office['mlaName'] ?? '').toString();
+      _initials = (office['initials'] ?? 'MLA').toString();
+      _constituency = (office['constituency'] ?? '').toString();
+      _deskTitle = (office['deskTitle'] ?? '').toString();
+      _helpline = (office['helpline'] ?? '').toString();
+      _officeEmail = (office['email'] ?? '').toString();
+      _officeAddress = (office['address'] ?? '').toString();
+      _visitingHours = (office['visitingHours'] ?? '').toString();
+    });
   }
 
   @override
@@ -105,50 +95,48 @@ class _ContactMlaOfficePageState extends State<ContactMlaOfficePage> {
     }
 
     setState(() => _isSending = true);
-    try {
-      final res = await ApiService.sendMlaMessage(
-        topic: _selectedTopic.label,
-        subject: subject,
-        message: message,
-      );
-      if (!mounted) return;
+    final provider = context.read<MlaProvider>();
+    final res = await provider.sendMlaMessage(
+      topic: _selectedTopic.label,
+      subject: subject,
+      message: message,
+    );
+    if (!mounted) return;
+    setState(() => _isSending = false);
+    if (res != null) {
       final ref = (res['mlaMessage'] as Map<String, dynamic>?)?['referenceId'];
+      _subjectController.clear();
+      _messageController.clear();
       _showSnack(
         context,
         ref != null
             ? '${_selectedTopic.label} request sent (Ref: $ref)'
             : (res['message'] as String?) ?? 'Request sent to MLA office',
       );
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      _showSnack(context, e.message);
-    } finally {
-      if (mounted) setState(() => _isSending = false);
+    } else {
+      _showSnack(
+        context,
+        provider.error ?? 'Failed to send request to MLA office',
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF1C1E22),
+      backgroundColor: const Color(0xFFF6F7FA),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
+            constraints: const BoxConstraints(maxWidth: double.infinity),
             child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              margin: EdgeInsets.zero,
               decoration: BoxDecoration(
                 color: _pageBg,
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.35),
-                    blurRadius: 24,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
+                borderRadius: BorderRadius.zero,
+                boxShadow: const [],
               ),
-              clipBehavior: Clip.antiAlias,
+              clipBehavior: Clip.none,
               child: Column(
                 children: [
                   Expanded(
@@ -236,7 +224,7 @@ class _ContactMlaOfficePageState extends State<ContactMlaOfficePage> {
                       'Central Constituency \u2022 Ward 12',
                       style: TextStyle(
                         color: Color(0xFFC7DFEE),
-                        fontSize: 11.5,
+                        fontSize: 13,
                         height: 1.2,
                       ),
                     ),
@@ -266,7 +254,7 @@ class _ContactMlaOfficePageState extends State<ContactMlaOfficePage> {
                       'Mon\u2013Sat',
                       style: TextStyle(
                         color: Colors.white,
-                        fontSize: 11,
+                        fontSize: 13,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -290,7 +278,7 @@ class _ContactMlaOfficePageState extends State<ContactMlaOfficePage> {
             'Reach your constituency desk for appointments, letters, or urgent civic escalations.',
             style: TextStyle(
               color: Color(0xFFCDE1EE),
-              fontSize: 12.5,
+              fontSize: 13.5,
               height: 1.4,
             ),
           ),
@@ -336,7 +324,7 @@ class _ContactMlaOfficePageState extends State<ContactMlaOfficePage> {
                   _mlaName,
                   style: const TextStyle(
                     color: _textPrimary,
-                    fontSize: 13.5,
+                    fontSize: 14.5,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -345,7 +333,7 @@ class _ContactMlaOfficePageState extends State<ContactMlaOfficePage> {
                   'MLA \u2022 $_constituency',
                   style: const TextStyle(
                     color: _textSecondary,
-                    fontSize: 11.5,
+                    fontSize: 13,
                   ),
                 ),
                 const SizedBox(height: 3),
@@ -353,7 +341,7 @@ class _ContactMlaOfficePageState extends State<ContactMlaOfficePage> {
                   _deskTitle,
                   style: const TextStyle(
                     color: _deepTeal,
-                    fontSize: 11.5,
+                    fontSize: 13,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -396,7 +384,7 @@ class _ContactMlaOfficePageState extends State<ContactMlaOfficePage> {
                       'Office helpline',
                       style: TextStyle(
                         color: _textSecondary,
-                        fontSize: 11.5,
+                        fontSize: 13,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -405,7 +393,7 @@ class _ContactMlaOfficePageState extends State<ContactMlaOfficePage> {
                       style: const TextStyle(
                         fontFamily: 'monospace',
                         color: _textPrimary,
-                        fontSize: 12.5,
+                        fontSize: 13.5,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -431,7 +419,7 @@ class _ContactMlaOfficePageState extends State<ContactMlaOfficePage> {
                   child: const Text(
                     'Call',
                     style: TextStyle(
-                      fontSize: 11.5,
+                      fontSize: 13,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -517,7 +505,7 @@ class _ContactMlaOfficePageState extends State<ContactMlaOfficePage> {
                     topic.label,
                     style: TextStyle(
                       color: isSelected ? Colors.white : const Color(0xFF4B5563),
-                      fontSize: 11.5,
+                      fontSize: 13,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -530,7 +518,7 @@ class _ContactMlaOfficePageState extends State<ContactMlaOfficePage> {
             'Subject',
             style: TextStyle(
               color: _textPrimary,
-              fontSize: 12,
+              fontSize: 13.5,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -545,7 +533,7 @@ class _ContactMlaOfficePageState extends State<ContactMlaOfficePage> {
               controller: _subjectController,
               style: const TextStyle(
                 color: _textPrimary,
-                fontSize: 12,
+                fontSize: 13.5,
                 fontWeight: FontWeight.w500,
               ),
               decoration: const InputDecoration(
@@ -562,7 +550,7 @@ class _ContactMlaOfficePageState extends State<ContactMlaOfficePage> {
             'Message',
             style: TextStyle(
               color: _textPrimary,
-              fontSize: 12,
+              fontSize: 13.5,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -578,7 +566,7 @@ class _ContactMlaOfficePageState extends State<ContactMlaOfficePage> {
               maxLines: 3,
               style: const TextStyle(
                 color: _textPrimary,
-                fontSize: 12,
+                fontSize: 13.5,
                 height: 1.4,
               ),
               decoration: const InputDecoration(
@@ -597,7 +585,7 @@ class _ContactMlaOfficePageState extends State<ContactMlaOfficePage> {
               label: Text(
                 _isSending ? 'Sending...' : 'Send to MLA office',
                 style: const TextStyle(
-                  fontSize: 13.5,
+                  fontSize: 14.5,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -626,7 +614,7 @@ class _ContactMlaOfficePageState extends State<ContactMlaOfficePage> {
               label: const Text(
                 'Book in-person visit',
                 style: TextStyle(
-                  fontSize: 13,
+                  fontSize: 14,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -683,7 +671,7 @@ class _OfficeInfoRow extends StatelessWidget {
                 label,
                 style: const TextStyle(
                   color: _textSecondary,
-                  fontSize: 11.5,
+                  fontSize: 13,
                 ),
               ),
               const SizedBox(height: 2),
@@ -691,7 +679,7 @@ class _OfficeInfoRow extends StatelessWidget {
                 value,
                 style: const TextStyle(
                   color: _textPrimary,
-                  fontSize: 12.5,
+                  fontSize: 13.5,
                   fontWeight: FontWeight.w600,
                   height: 1.35,
                 ),

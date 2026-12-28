@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:mla_connect_/services/api_client.dart';
-import 'package:mla_connect_/services/api_service.dart';
+import 'package:mla_connect_/providers/mla_provider.dart';
+import 'package:provider/provider.dart';
 
 
 enum ProgrammeCategory {
@@ -69,49 +69,13 @@ class _MlaProgrammesPageState extends State<MlaProgrammesPage> {
 
   ProgrammeCategory _selectedCategory = ProgrammeCategory.all;
   int _selectedNavIndex = 0;
-  final Set<String> _completedActionIds = <String>{};
-
-  List<MlaProgrammeItem> _programmes = [
-    const MlaProgrammeItem(
-      id: 'prog-1',
-      badgeLabel: 'Outreach',
-      topRightMeta: 'Dec 16 \u2022 10:00 AM',
-      title: 'MLA Jan Darbar & Grievance Desk',
-      description:
-          'Direct citizen interaction for ward infrastructure, ration card, and civic utility issues.',
-      leftFooterText: 'Constituency Office, Shivaji Nagar',
-      category: ProgrammeCategory.outreach,
-      actionType: ProgrammeActionType.bookSlot,
-    ),
-    const MlaProgrammeItem(
-      id: 'prog-2',
-      badgeLabel: 'MLALAD Work',
-      topRightMeta: '\u20B945L Allocated',
-      title: 'Solar Streetlight Drive \u2014 Ward 12',
-      description:
-          'Installing 120 solar LED poles across internal lanes in Shivaji Nagar and Gandhi Chowk.',
-      leftFooterText: '78 of 120 poles installed',
-      category: ProgrammeCategory.development,
-      actionType: ProgrammeActionType.progressOnly,
-      rightStatusText: 'In Progress',
-    ),
-    const MlaProgrammeItem(
-      id: 'prog-3',
-      badgeLabel: 'Youth',
-      topRightMeta: 'Dec 22 \u2022 9:30 AM',
-      title: 'Constituency Skill & Job Fair',
-      description:
-          'Free career counselling and on-spot interviews with 25 local employers for graduates.',
-      leftFooterText: 'Municipal Sports Complex',
-      category: ProgrammeCategory.youth,
-      actionType: ProgrammeActionType.register,
-    ),
-  ];
 
   @override
   void initState() {
     super.initState();
-    _loadProgrammes();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<MlaProvider>().fetchProgrammes();
+    });
   }
 
   ProgrammeCategory _mapCategory(String cat) {
@@ -138,40 +102,30 @@ class _MlaProgrammesPageState extends State<MlaProgrammesPage> {
     }
   }
 
-  Future<void> _loadProgrammes() async {
-    try {
-      final res = await ApiService.getMlaProgrammes();
-      final list = (res['programmes'] as List<dynamic>?) ?? [];
-      if (!mounted || list.isEmpty) return;
-      final loaded = <MlaProgrammeItem>[];
-      final joined = <String>{};
-      for (final raw in list) {
-        final p = raw as Map<String, dynamic>;
-        final id = (p['_id'] ?? '').toString();
-        if (p['isParticipating'] == true) joined.add(id);
-        loaded.add(
-          MlaProgrammeItem(
-            id: id,
-            badgeLabel: (p['badgeLabel'] ?? p['category'] ?? 'Programme').toString(),
-            topRightMeta: (p['topRightMeta'] ?? '').toString(),
-            title: (p['title'] ?? '').toString(),
-            description: (p['description'] ?? '').toString(),
-            leftFooterText: (p['leftFooterText'] ?? '').toString(),
-            category: _mapCategory((p['category'] ?? '').toString()),
-            actionType: _mapAction((p['actionType'] ?? 'register').toString()),
-            rightStatusText: p['rightStatusText']?.toString(),
-          ),
-        );
-      }
-      setState(() {
-        _programmes = loaded;
-        _completedActionIds
-          ..clear()
-          ..addAll(joined);
-      });
-    } catch (_) {
-      // Fallback to local programmes
-    }
+  Set<String> get _completedActionIds {
+    return context
+        .watch<MlaProvider>()
+        .programmes
+        .where((p) => p['isParticipating'] == true)
+        .map((p) => (p['_id'] ?? '').toString())
+        .toSet();
+  }
+
+  List<MlaProgrammeItem> get _programmes {
+    final list = context.watch<MlaProvider>().programmes;
+    return list.map((p) {
+      return MlaProgrammeItem(
+        id: (p['_id'] ?? '').toString(),
+        badgeLabel: (p['badgeLabel'] ?? p['category'] ?? 'Programme').toString(),
+        topRightMeta: (p['topRightMeta'] ?? '').toString(),
+        title: (p['title'] ?? '').toString(),
+        description: (p['description'] ?? '').toString(),
+        leftFooterText: (p['leftFooterText'] ?? '').toString(),
+        category: _mapCategory((p['category'] ?? '').toString()),
+        actionType: _mapAction((p['actionType'] ?? 'register').toString()),
+        rightStatusText: p['rightStatusText']?.toString(),
+      );
+    }).toList();
   }
 
   List<MlaProgrammeItem> get _filteredProgrammes {
@@ -184,57 +138,29 @@ class _MlaProgrammesPageState extends State<MlaProgrammesPage> {
   }
 
   Future<void> _handleAction(BuildContext context, MlaProgrammeItem item) async {
-    if (!item.id.startsWith('prog-')) {
-      try {
-        final res = await ApiService.toggleProgrammeParticipation(item.id);
-        if (!mounted) return;
-        setState(() {
-          if (res['isParticipating'] == true) {
-            _completedActionIds.add(item.id);
-          } else {
-            _completedActionIds.remove(item.id);
-          }
-        });
-        ScaffoldMessenger.of(context).hideCurrentSnackBar();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              (res['message'] as String?) ?? 'Updated for ${item.title}',
-            ),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-        return;
-      } on ApiException catch (e) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message), behavior: SnackBarBehavior.floating),
-        );
-        return;
-      }
-    }
-
-    setState(() {
-      if (_completedActionIds.contains(item.id)) {
-        _completedActionIds.remove(item.id);
-      } else {
-        _completedActionIds.add(item.id);
-      }
-    });
-
-    final isDone = _completedActionIds.contains(item.id);
-    final message = item.actionType == ProgrammeActionType.bookSlot
-        ? (isDone
-            ? 'Slot booked for ${item.title}'
-            : 'Slot booking cancelled for ${item.title}')
-        : (isDone
-            ? 'Registered for ${item.title}'
-            : 'Registration cancelled for ${item.title}');
-
+    final provider = context.read<MlaProvider>();
+    final isParticipating = await provider.toggleProgrammeParticipation(item.id);
+    if (!mounted) return;
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
-    );
+    if (isParticipating != null) {
+      final message = item.actionType == ProgrammeActionType.bookSlot
+          ? (isParticipating
+              ? 'Slot booked for ${item.title}'
+              : 'Slot booking cancelled for ${item.title}')
+          : (isParticipating
+              ? 'Registered for ${item.title}'
+              : 'Registration cancelled for ${item.title}');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(provider.error ?? 'Failed to update participation'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
   @override
@@ -242,25 +168,19 @@ class _MlaProgrammesPageState extends State<MlaProgrammesPage> {
     final visibleProgrammes = _filteredProgrammes;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF1C1E22),
+      backgroundColor: const Color(0xFFF6F7FA),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
+            constraints: const BoxConstraints(maxWidth: double.infinity),
             child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              margin: EdgeInsets.zero,
               decoration: BoxDecoration(
                 color: _pageBg,
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.35),
-                    blurRadius: 24,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
+                borderRadius: BorderRadius.zero,
+                boxShadow: const [],
               ),
-              clipBehavior: Clip.antiAlias,
+              clipBehavior: Clip.none,
               child: Column(
                 children: [
                   Expanded(
@@ -361,7 +281,7 @@ class _MlaProgrammesPageState extends State<MlaProgrammesPage> {
                       'Constituency \u2022 Ward 12',
                       style: TextStyle(
                         color: Color(0xFFC7DFEE),
-                        fontSize: 11.5,
+                        fontSize: 13,
                         height: 1.2,
                       ),
                     ),
@@ -391,7 +311,7 @@ class _MlaProgrammesPageState extends State<MlaProgrammesPage> {
                       'MLA Desk',
                       style: TextStyle(
                         color: Colors.white,
-                        fontSize: 11,
+                        fontSize: 13,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -415,7 +335,7 @@ class _MlaProgrammesPageState extends State<MlaProgrammesPage> {
             'Constituency outreach, MLALAD development works, and public darbar schedules.',
             style: TextStyle(
               color: Color(0xFFCDE1EE),
-              fontSize: 12.5,
+              fontSize: 13.5,
               height: 1.4,
             ),
           ),
@@ -461,7 +381,7 @@ class _MlaProgrammesPageState extends State<MlaProgrammesPage> {
                   'Vikramaditya Deshpande',
                   style: TextStyle(
                     color: _textPrimary,
-                    fontSize: 13.5,
+                    fontSize: 14.5,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -470,7 +390,7 @@ class _MlaProgrammesPageState extends State<MlaProgrammesPage> {
                   'MLA \u2022 Central Constituency',
                   style: TextStyle(
                     color: _textSecondary,
-                    fontSize: 11.5,
+                    fontSize: 13,
                   ),
                 ),
                 SizedBox(height: 3),
@@ -478,7 +398,7 @@ class _MlaProgrammesPageState extends State<MlaProgrammesPage> {
                   'Next Jan Darbar: Dec 16, 10:00 AM',
                   style: TextStyle(
                     color: _deepTeal,
-                    fontSize: 11.5,
+                    fontSize: 13,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -517,7 +437,7 @@ class _MlaProgrammesPageState extends State<MlaProgrammesPage> {
                   category.label,
                   style: TextStyle(
                     color: isSelected ? Colors.white : const Color(0xFF4B5563),
-                    fontSize: 11.5,
+                    fontSize: 13,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -559,7 +479,7 @@ class _MlaProgrammesPageState extends State<MlaProgrammesPage> {
                   item.badgeLabel,
                   style: const TextStyle(
                     color: _badgeTextPurple,
-                    fontSize: 11,
+                    fontSize: 13,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -569,7 +489,7 @@ class _MlaProgrammesPageState extends State<MlaProgrammesPage> {
                 style: const TextStyle(
                   fontFamily: 'monospace',
                   color: _deepTeal,
-                  fontSize: 11.5,
+                  fontSize: 13,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -589,7 +509,7 @@ class _MlaProgrammesPageState extends State<MlaProgrammesPage> {
             item.description,
             style: const TextStyle(
               color: Color(0xFF4B5563),
-              fontSize: 12,
+              fontSize: 13.5,
               height: 1.42,
             ),
           ),
@@ -604,7 +524,7 @@ class _MlaProgrammesPageState extends State<MlaProgrammesPage> {
                   item.leftFooterText,
                   style: const TextStyle(
                     color: _textSecondary,
-                    fontSize: 11.5,
+                    fontSize: 13,
                   ),
                 ),
               ),
@@ -613,7 +533,7 @@ class _MlaProgrammesPageState extends State<MlaProgrammesPage> {
                   item.rightStatusText ?? '',
                   style: const TextStyle(
                     color: _deepTeal,
-                    fontSize: 12,
+                    fontSize: 13.5,
                     fontWeight: FontWeight.w600,
                   ),
                 )
@@ -637,7 +557,7 @@ class _MlaProgrammesPageState extends State<MlaProgrammesPage> {
                           ? item.actionType.confirmedLabel
                           : item.actionType.buttonLabel,
                       style: const TextStyle(
-                        fontSize: 11.5,
+                        fontSize: 13,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -681,7 +601,7 @@ class _MlaProgrammesPageState extends State<MlaProgrammesPage> {
                     items[index].label,
                     style: TextStyle(
                       color: color,
-                      fontSize: 11,
+                      fontSize: 13,
                       fontWeight:
                           isSelected ? FontWeight.w600 : FontWeight.w500,
                     ),

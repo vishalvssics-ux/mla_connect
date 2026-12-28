@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mla_connect_/navigation/main_shell.dart';
-import 'package:mla_connect_/services/api_client.dart';
-import 'package:mla_connect_/services/api_service.dart';
+import 'package:mla_connect_/providers/event_provider.dart';
+import 'package:provider/provider.dart';
 
 
 
@@ -55,206 +55,110 @@ class _EventDateTimePageState extends State<EventDateTimePage> {
   int _selectedDay = 14;
   final Set<int> _remindedDays = <int>{};
 
-  List<int> _highlightedEventDays = [14, 16, 18, 21, 22];
+  List<int> _highlightedEventDays = [];
 
   static const List<List<int?>> _calendarWeeks = [
     [13, 14, 15, 16, 17, 18, 19],
     [20, 21, 22, 23, 24, 25, 26],
   ];
 
-  Map<int, ScheduledEventInfo> _eventsByDay = {
-    14: const ScheduledEventInfo(
-      dateHeader: 'Sun, Dec 14, 2026',
-      title: 'Ward 12 Jan Sunwai',
-      startTimeBadge: '10:30 AM',
-      venue: 'Civic Hall, Shivaji Nagar',
-      slots: [
-        EventTimeSlot(range: '10:30 AM \u2013 11:30 AM', activity: 'Citizen Q&A'),
-        EventTimeSlot(
-          range: '11:30 AM \u2013 12:30 PM',
-          activity: 'Ward budget review',
-        ),
-        EventTimeSlot(
-          range: '12:30 PM \u2013 1:00 PM',
-          activity: 'Grievance desk',
-        ),
-      ],
-    ),
-    16: const ScheduledEventInfo(
-      dateHeader: 'Tue, Dec 16, 2026',
-      title: 'MLA Jan Darbar & Grievance Desk',
-      startTimeBadge: '10:00 AM',
-      venue: 'Constituency Office, Shivaji Nagar',
-      slots: [
-        EventTimeSlot(
-          range: '10:00 AM \u2013 11:30 AM',
-          activity: 'Civic utility petitions',
-        ),
-        EventTimeSlot(
-          range: '11:30 AM \u2013 1:00 PM',
-          activity: 'Ration & welfare desk',
-        ),
-      ],
-    ),
-    18: const ScheduledEventInfo(
-      dateHeader: 'Thu, Dec 18, 2026',
-      title: 'Senior Citizen Health Camp',
-      startTimeBadge: '8:30 AM',
-      venue: 'Primary Health Center, Gandhi Chowk',
-      slots: [
-        EventTimeSlot(
-          range: '8:30 AM \u2013 10:30 AM',
-          activity: 'BP & blood sugar check',
-        ),
-        EventTimeSlot(
-          range: '10:30 AM \u2013 12:30 PM',
-          activity: 'Eye & dental screening',
-        ),
-      ],
-    ),
-    21: const ScheduledEventInfo(
-      dateHeader: 'Sun, Dec 21, 2026',
-      title: 'Lake View Park Clean-up Drive',
-      startTimeBadge: '7:00 AM',
-      venue: 'Lake View Colony, Gate 2',
-      slots: [
-        EventTimeSlot(
-          range: '7:00 AM \u2013 8:30 AM',
-          activity: 'Volunteer kit & briefing',
-        ),
-        EventTimeSlot(
-          range: '8:30 AM \u2013 10:00 AM',
-          activity: 'Park & shoreline cleanup',
-        ),
-      ],
-    ),
-    22: const ScheduledEventInfo(
-      dateHeader: 'Mon, Dec 22, 2026',
-      title: 'Constituency Skill & Job Fair',
-      startTimeBadge: '9:30 AM',
-      venue: 'Municipal Sports Complex',
-      slots: [
-        EventTimeSlot(
-          range: '9:30 AM \u2013 11:30 AM',
-          activity: 'Career counselling & resumes',
-        ),
-        EventTimeSlot(
-          range: '11:30 AM \u2013 3:00 PM',
-          activity: 'Employer walk-in interviews',
-        ),
-      ],
-    ),
-  };
+  Map<int, ScheduledEventInfo> _eventsByDay = {};
 
   @override
   void initState() {
     super.initState();
-    _loadCalendar();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadCalendar());
   }
 
   Future<void> _loadCalendar() async {
-    try {
-      final res = await ApiService.getEventCalendar(year: 2026, month: 12);
-      final rawMap = res['eventsByDay'] as Map<String, dynamic>?;
-      if (!mounted || rawMap == null || rawMap.isEmpty) return;
+    final provider = context.read<EventProvider>();
+    await provider.fetchEventCalendar(year: 2026, month: 12);
+    if (!mounted) return;
+    final rawMap = provider.eventsByDay;
+    if (rawMap.isEmpty) return;
 
-      final loaded = <int, ScheduledEventInfo>{};
-      final days = <int>[];
-      rawMap.forEach((dayKey, value) {
-        final day = int.tryParse(dayKey);
-        final list = (value as List<dynamic>?) ?? [];
-        if (day != null && list.isNotEmpty) {
-          final e = list.first as Map<String, dynamic>;
-          final slotsRaw = (e['timeSlots'] as List<dynamic>?) ?? [];
-          days.add(day);
-          loaded[day] = ScheduledEventInfo(
-            id: e['_id']?.toString(),
-            dateHeader: 'Dec $day, 2026',
-            title: (e['title'] ?? '').toString(),
-            startTimeBadge: (e['startTime'] ?? '').toString(),
-            venue: (e['venue'] ?? '').toString(),
-            slots: slotsRaw.map((sRaw) {
-              final s = sRaw as Map<String, dynamic>;
-              return EventTimeSlot(
-                range: (s['range'] ?? '').toString(),
-                activity: (s['activity'] ?? '').toString(),
-              );
-            }).toList(),
-          );
+    final loaded = <int, ScheduledEventInfo>{};
+    final days = <int>[];
+    rawMap.forEach((dayKey, value) {
+      final day = int.tryParse(dayKey);
+      final list = (value as List<dynamic>?) ?? [];
+      if (day != null && list.isNotEmpty) {
+        final e = list.first as Map<String, dynamic>;
+        final slotsRaw = (e['timeSlots'] as List<dynamic>?) ?? [];
+        days.add(day);
+        loaded[day] = ScheduledEventInfo(
+          id: e['_id']?.toString(),
+          dateHeader: 'Dec $day, 2026',
+          title: (e['title'] ?? '').toString(),
+          startTimeBadge: (e['startTime'] ?? '').toString(),
+          venue: (e['venue'] ?? '').toString(),
+          slots: slotsRaw.map((sRaw) {
+            final s = sRaw as Map<String, dynamic>;
+            return EventTimeSlot(
+              range: (s['range'] ?? '').toString(),
+              activity: (s['activity'] ?? '').toString(),
+            );
+          }).toList(),
+        );
+      }
+    });
+
+    if (loaded.isNotEmpty) {
+      days.sort();
+      setState(() {
+        _eventsByDay = loaded;
+        _highlightedEventDays = days;
+        if (!loaded.containsKey(_selectedDay)) {
+          _selectedDay = days.first;
         }
       });
-
-      if (loaded.isNotEmpty) {
-        days.sort();
-        setState(() {
-          _eventsByDay = loaded;
-          _highlightedEventDays = days;
-          if (!loaded.containsKey(_selectedDay)) {
-            _selectedDay = days.first;
-          }
-        });
-      }
-    } catch (_) {
-      // Keep fallback calendar
     }
   }
 
   ScheduledEventInfo get _activeEvent {
+    if (_eventsByDay.isEmpty) {
+      return const ScheduledEventInfo(
+        dateHeader: 'Dec 2026',
+        title: 'No scheduled events',
+        startTimeBadge: '--:--',
+        venue: 'Check back later',
+        slots: [],
+      );
+    }
     return _eventsByDay[_selectedDay] ?? _eventsByDay.values.first;
   }
 
   Future<void> _toggleReminder(BuildContext context) async {
     final event = _activeEvent;
-    if (event.id != null) {
-      try {
-        final res = await ApiService.toggleEventReminder(event.id!);
-        if (!mounted) return;
-        setState(() {
-          if (res['isReminded'] == true) {
-            _remindedDays.add(_selectedDay);
-          } else {
-            _remindedDays.remove(_selectedDay);
-          }
-        });
-        ScaffoldMessenger.of(context).hideCurrentSnackBar();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              (res['message'] as String?) ?? 'Reminder updated for ${event.title}',
-            ),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-        return;
-      } on ApiException catch (e) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message), behavior: SnackBarBehavior.floating),
-        );
-        return;
-      }
-    }
-
-    setState(() {
-      if (_remindedDays.contains(_selectedDay)) {
-        _remindedDays.remove(_selectedDay);
-      } else {
-        _remindedDays.add(_selectedDay);
-      }
-    });
-
-    final isSet = _remindedDays.contains(_selectedDay);
+    if (event.id == null) return;
+    final provider = context.read<EventProvider>();
+    final res = await provider.toggleReminder(event.id!);
+    if (!mounted) return;
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          isSet
-              ? 'Reminder set for ${event.title} on Dec $_selectedDay'
-              : 'Reminder cleared for ${event.title}',
+    if (res != null) {
+      setState(() {
+        if (res['isReminded'] == true) {
+          _remindedDays.add(_selectedDay);
+        } else {
+          _remindedDays.remove(_selectedDay);
+        }
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            (res['message'] as String?) ?? 'Reminder updated for ${event.title}',
+          ),
+          behavior: SnackBarBehavior.floating,
         ),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(provider.error ?? 'Failed to update reminder'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
   @override
@@ -263,25 +167,19 @@ class _EventDateTimePageState extends State<EventDateTimePage> {
     final isReminded = _remindedDays.contains(_selectedDay);
 
     return Scaffold(
-      backgroundColor: const Color(0xFF1C1E22),
+      backgroundColor: const Color(0xFFF6F7FA),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
+            constraints: const BoxConstraints(maxWidth: double.infinity),
             child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              margin: EdgeInsets.zero,
               decoration: BoxDecoration(
                 color: _pageBg,
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.35),
-                    blurRadius: 24,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
+                borderRadius: BorderRadius.zero,
+                boxShadow: const [],
               ),
-              clipBehavior: Clip.antiAlias,
+              clipBehavior: Clip.none,
               child: Column(
                 children: [
                   Expanded(
@@ -370,7 +268,7 @@ class _EventDateTimePageState extends State<EventDateTimePage> {
                       'Ward 12 \u2022 Civic Calendar',
                       style: TextStyle(
                         color: Color(0xFFC7DFEE),
-                        fontSize: 11.5,
+                        fontSize: 13,
                         height: 1.2,
                       ),
                     ),
@@ -400,7 +298,7 @@ class _EventDateTimePageState extends State<EventDateTimePage> {
                       'Dec 2026',
                       style: TextStyle(
                         color: Colors.white,
-                        fontSize: 11,
+                        fontSize: 13,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -424,7 +322,7 @@ class _EventDateTimePageState extends State<EventDateTimePage> {
             'Select a highlighted date to view exact session timings and venue hours.',
             style: TextStyle(
               color: Color(0xFFCDE1EE),
-              fontSize: 12.5,
+              fontSize: 13.5,
               height: 1.4,
             ),
           ),
@@ -498,7 +396,7 @@ class _EventDateTimePageState extends State<EventDateTimePage> {
                         day,
                         style: const TextStyle(
                           color: _textSecondary,
-                          fontSize: 11.5,
+                          fontSize: 13,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -558,7 +456,7 @@ class _EventDateTimePageState extends State<EventDateTimePage> {
                             '$day',
                             style: TextStyle(
                               color: cellText,
-                              fontSize: 12.5,
+                              fontSize: 13.5,
                               fontWeight: weight,
                             ),
                           ),
@@ -610,7 +508,7 @@ class _EventDateTimePageState extends State<EventDateTimePage> {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: _deepTeal,
-                    fontSize: 11.5,
+                    fontSize: 13,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -630,7 +528,7 @@ class _EventDateTimePageState extends State<EventDateTimePage> {
                   style: const TextStyle(
                     fontFamily: 'monospace',
                     color: Color(0xFF5D4EA8),
-                    fontSize: 11,
+                    fontSize: 13,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -660,7 +558,7 @@ class _EventDateTimePageState extends State<EventDateTimePage> {
                   event.venue,
                   style: const TextStyle(
                     color: _textSecondary,
-                    fontSize: 12,
+                    fontSize: 13.5,
                   ),
                 ),
               ),
@@ -674,7 +572,7 @@ class _EventDateTimePageState extends State<EventDateTimePage> {
             'Time slots',
             style: TextStyle(
               color: _textPrimary,
-              fontSize: 12.5,
+              fontSize: 13.5,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -703,7 +601,7 @@ class _EventDateTimePageState extends State<EventDateTimePage> {
                       style: const TextStyle(
                         fontFamily: 'monospace',
                         color: _deepTeal,
-                        fontSize: 11.5,
+                        fontSize: 13,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -714,7 +612,7 @@ class _EventDateTimePageState extends State<EventDateTimePage> {
                         textAlign: TextAlign.right,
                         style: const TextStyle(
                           color: Color(0xFF4B5563),
-                          fontSize: 11.5,
+                          fontSize: 13,
                         ),
                       ),
                     ),
@@ -738,7 +636,7 @@ class _EventDateTimePageState extends State<EventDateTimePage> {
               label: Text(
                 isReminded ? 'Reminder set' : 'Set reminder',
                 style: const TextStyle(
-                  fontSize: 13.5,
+                  fontSize: 14.5,
                   fontWeight: FontWeight.w600,
                 ),
               ),

@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:mla_connect_/navigation/main_shell.dart';
 import 'package:mla_connect_/notification/notification_page.dart';
+import 'package:mla_connect_/providers/scheme_provider.dart';
 import 'package:mla_connect_/schemes&scholarship/schems_scholarship.dart';
-import 'package:mla_connect_/services/api_service.dart';
+import 'package:provider/provider.dart';
 
 
 
@@ -59,53 +60,12 @@ class _GovernmentSchemesPageState extends State<GovernmentSchemesPage> {
   SchemeCategory _selectedCategory = SchemeCategory.all;
   String _searchQuery = '';
 
-  List<WelfareScheme> _schemes = [
-    const WelfareScheme(
-      id: 'sch-1',
-      badgeLabel: 'Housing',
-      statusLabel: 'Open',
-      title: 'PM Awas Urban Housing Grant',
-      description:
-          'Interest subsidy and construction support up to \u20B92.5L for eligible urban households.',
-      department: 'Municipal Housing Cell',
-      category: SchemeCategory.housing,
-    ),
-    const WelfareScheme(
-      id: 'sch-2',
-      badgeLabel: 'Health',
-      statusLabel: 'Open',
-      title: 'Ayushman Civic Health Cover',
-      description:
-          'Cashless hospitalisation coverage up to \u20B95L per family annually at empanelled hospitals.',
-      department: 'Ward Health Office',
-      category: SchemeCategory.health,
-    ),
-    const WelfareScheme(
-      id: 'sch-3',
-      badgeLabel: 'Livelihood',
-      statusLabel: 'Open',
-      title: 'PM SVANidhi Vendor Credit',
-      description:
-          'Collateral-free working capital micro-loans starting at \u20B910,000 for street vendors.',
-      department: 'Urban Livelihood Mission',
-      category: SchemeCategory.livelihood,
-    ),
-    const WelfareScheme(
-      id: 'sch-4',
-      badgeLabel: 'Senior',
-      statusLabel: 'Open',
-      title: 'Senior Citizen Pension Support',
-      description:
-          'Monthly direct-benefit financial assistance for eligible residents aged 60 and above.',
-      department: 'Social Welfare Dept',
-      category: SchemeCategory.senior,
-    ),
-  ];
-
   @override
   void initState() {
     super.initState();
-    _loadSchemes();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<SchemeProvider>().fetchSchemes(kind: 'scheme');
+    });
   }
 
   SchemeCategory _mapCategory(String cat) {
@@ -123,28 +83,19 @@ class _GovernmentSchemesPageState extends State<GovernmentSchemesPage> {
     }
   }
 
-  Future<void> _loadSchemes() async {
-    try {
-      final res = await ApiService.getSchemes(kind: 'scheme');
-      final list = (res['schemes'] as List<dynamic>?) ?? [];
-      if (!mounted || list.isEmpty) return;
-      setState(() {
-        _schemes = list.map((raw) {
-          final s = raw as Map<String, dynamic>;
-          return WelfareScheme(
-            id: (s['_id'] ?? '').toString(),
-            badgeLabel: (s['badgeLabel'] ?? s['category'] ?? 'Scheme').toString(),
-            statusLabel: (s['status'] ?? 'Open').toString(),
-            title: (s['title'] ?? '').toString(),
-            description: (s['description'] ?? '').toString(),
-            department: (s['department'] ?? '').toString(),
-            category: _mapCategory((s['category'] ?? '').toString()),
-          );
-        }).toList();
-      });
-    } catch (_) {
-      // Fallback to local list if offline
-    }
+  List<WelfareScheme> get _schemes {
+    final list = context.watch<SchemeProvider>().schemes;
+    return list.map((s) {
+      return WelfareScheme(
+        id: (s['_id'] ?? '').toString(),
+        badgeLabel: (s['badgeLabel'] ?? s['category'] ?? 'Scheme').toString(),
+        statusLabel: (s['status'] ?? 'Open').toString(),
+        title: (s['title'] ?? '').toString(),
+        description: (s['description'] ?? '').toString(),
+        department: (s['department'] ?? '').toString(),
+        category: _mapCategory((s['category'] ?? '').toString()),
+      );
+    }).toList();
   }
 
   @override
@@ -180,25 +131,19 @@ class _GovernmentSchemesPageState extends State<GovernmentSchemesPage> {
     final visibleSchemes = _filteredSchemes;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF1C1E22),
+      backgroundColor: const Color(0xFFF6F7FA),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
+            constraints: const BoxConstraints(maxWidth: double.infinity),
             child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              margin: EdgeInsets.zero,
               decoration: BoxDecoration(
                 color: _pageBg,
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.35),
-                    blurRadius: 24,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
+                borderRadius: BorderRadius.zero,
+                boxShadow: const [],
               ),
-              clipBehavior: Clip.antiAlias,
+              clipBehavior: Clip.none,
               child: Column(
                 children: [
                   Expanded(
@@ -230,7 +175,7 @@ class _GovernmentSchemesPageState extends State<GovernmentSchemesPage> {
                                       textAlign: TextAlign.center,
                                       style: TextStyle(
                                         color: _textSecondary,
-                                        fontSize: 13,
+                                        fontSize: 14,
                                       ),
                                     ),
                                   )
@@ -314,7 +259,7 @@ class _GovernmentSchemesPageState extends State<GovernmentSchemesPage> {
                       'Ward 12 \u2022 Welfare Portal',
                       style: TextStyle(
                         color: Color(0xFFC7DFEE),
-                        fontSize: 11.5,
+                        fontSize: 13,
                         height: 1.2,
                       ),
                     ),
@@ -353,7 +298,7 @@ class _GovernmentSchemesPageState extends State<GovernmentSchemesPage> {
             'Explore municipal and central welfare programs, check eligibility, and apply online.',
             style: TextStyle(
               color: Color(0xFFCDE1EE),
-              fontSize: 12.5,
+              fontSize: 13.5,
               height: 1.4,
             ),
           ),
@@ -372,10 +317,10 @@ class _GovernmentSchemesPageState extends State<GovernmentSchemesPage> {
       child: TextField(
         controller: _searchController,
         onChanged: (value) => setState(() => _searchQuery = value),
-        style: const TextStyle(color: _textPrimary, fontSize: 13),
+        style: const TextStyle(color: _textPrimary, fontSize: 14),
         decoration: InputDecoration(
           hintText: 'Search schemes or benefits',
-          hintStyle: const TextStyle(color: _textSecondary, fontSize: 12.5),
+          hintStyle: const TextStyle(color: _textSecondary, fontSize: 13.5),
           prefixIcon: const Icon(
             Icons.search_rounded,
             color: _textSecondary,
@@ -431,7 +376,7 @@ class _GovernmentSchemesPageState extends State<GovernmentSchemesPage> {
                   category.label,
                   style: TextStyle(
                     color: isSelected ? Colors.white : const Color(0xFF4B5563),
-                    fontSize: 11.5,
+                    fontSize: 13,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -481,7 +426,7 @@ class _GovernmentSchemesPageState extends State<GovernmentSchemesPage> {
                       scheme.badgeLabel,
                       style: const TextStyle(
                         color: _badgeTextPurple,
-                        fontSize: 11,
+                        fontSize: 13,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -490,7 +435,7 @@ class _GovernmentSchemesPageState extends State<GovernmentSchemesPage> {
                     scheme.statusLabel,
                     style: const TextStyle(
                       color: _deepTeal,
-                      fontSize: 11.5,
+                      fontSize: 13,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -510,7 +455,7 @@ class _GovernmentSchemesPageState extends State<GovernmentSchemesPage> {
                 scheme.description,
                 style: const TextStyle(
                   color: Color(0xFF4B5563),
-                  fontSize: 12,
+                  fontSize: 13.5,
                   height: 1.42,
                 ),
               ),
@@ -523,7 +468,7 @@ class _GovernmentSchemesPageState extends State<GovernmentSchemesPage> {
                       scheme.department,
                       style: const TextStyle(
                         color: _textSecondary,
-                        fontSize: 11.5,
+                        fontSize: 13,
                       ),
                     ),
                   ),
@@ -534,7 +479,7 @@ class _GovernmentSchemesPageState extends State<GovernmentSchemesPage> {
                         'View details',
                         style: TextStyle(
                           color: _deepTeal,
-                          fontSize: 12,
+                          fontSize: 13.5,
                           fontWeight: FontWeight.w600,
                         ),
                       ),

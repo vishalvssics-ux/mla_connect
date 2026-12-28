@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mla_connect_/navigation/main_shell.dart';
-import 'package:mla_connect_/services/api_client.dart';
-import 'package:mla_connect_/services/api_service.dart';
+import 'package:mla_connect_/providers/auth_provider.dart';
+import 'package:provider/provider.dart';
 
 
 
@@ -49,56 +49,38 @@ class _SecureAuthenticationPageState extends State<SecureAuthenticationPage> {
       List.generate(4, (_) => TextEditingController());
   final List<FocusNode> _pinFocusNodes = List.generate(4, (_) => FocusNode());
 
-  List<DeviceSession> _sessions = [
-    const DeviceSession(
-      id: 'pixel-8',
-      title: 'Pixel 8 • Ward 12',
-      subtitle: 'This device • Active now',
-      icon: Icons.smartphone_rounded,
-      isCurrent: true,
-    ),
-    const DeviceSession(
-      id: 'chrome-win',
-      title: 'Chrome on Windows',
-      subtitle: 'Pune • 2 days ago',
-      icon: Icons.laptop_windows_rounded,
-      isCurrent: false,
-    ),
-  ];
+  List<DeviceSession> _sessions = [];
 
   @override
   void initState() {
     super.initState();
-    _loadSessions();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadSessions());
   }
 
   Future<void> _loadSessions() async {
-    try {
-      final res = await ApiService.getSessions();
-      final list = (res['sessions'] as List<dynamic>?) ?? [];
-      if (!mounted || list.isEmpty) return;
-      setState(() {
-        _sessions = list.map((raw) {
-          final item = raw as Map<String, dynamic>;
-          final platform = (item['platform'] ?? 'android').toString();
-          final isCurrent = item['isCurrent'] == true;
-          final location = (item['location'] ?? 'Ward 12').toString();
-          return DeviceSession(
-            id: (item['id'] ?? item['_id'] ?? '').toString(),
-            title: (item['deviceName'] ?? 'Device').toString(),
-            subtitle: isCurrent
-                ? 'This device • Active now'
-                : '$location • Active session',
-            icon: platform == 'windows' || platform == 'web' || platform == 'macos'
-                ? Icons.laptop_windows_rounded
-                : Icons.smartphone_rounded,
-            isCurrent: isCurrent,
-          );
-        }).toList();
-      });
-    } catch (_) {
-      // Keep fallback sessions if offline
-    }
+    final auth = context.read<AuthProvider>();
+    await auth.fetchSessions();
+    if (!mounted) return;
+    setState(() {
+      _sessions = auth.sessions.map((item) {
+        final platform = (item['platform'] ?? 'android').toString();
+        final isCurrent = item['isCurrent'] == true;
+        final location = (item['location'] ?? '').toString();
+        return DeviceSession(
+          id: (item['id'] ?? item['_id'] ?? '').toString(),
+          title: (item['deviceName'] ?? 'Device').toString(),
+          subtitle: isCurrent
+              ? 'This device • Active now'
+              : (location.isNotEmpty
+                  ? '$location • Active session'
+                  : 'Active session'),
+          icon: platform == 'windows' || platform == 'web' || platform == 'macos'
+              ? Icons.laptop_windows_rounded
+              : Icons.smartphone_rounded,
+          isCurrent: isCurrent,
+        );
+      }).toList();
+    });
   }
 
   @override
@@ -127,15 +109,14 @@ class _SecureAuthenticationPageState extends State<SecureAuthenticationPage> {
   }
 
   Future<void> _handlePasskeyVerify() async {
-    try {
-      final res = await ApiService.verifyPasskey();
-      _showSnack(
-        (res['message'] as String?) ??
-            'Biometric passkey verified for citizen session.',
-      );
+    final auth = context.read<AuthProvider>();
+    final ok = await auth.verifyPasskey();
+    if (!mounted) return;
+    if (ok) {
+      _showSnack('Biometric passkey verified for citizen session.');
       await _loadSessions();
-    } on ApiException catch (e) {
-      _showSnack(e.message);
+    } else {
+      _showSnack(auth.errorMessage ?? 'Passkey verification failed.');
     }
   }
 
@@ -144,39 +125,41 @@ class _SecureAuthenticationPageState extends State<SecureAuthenticationPage> {
       _showSnack('Please enter your 4-digit civic PIN.');
       return;
     }
-    try {
-      final res = await ApiService.verifyCivicPin(_enteredPin);
-      _showSnack(
-        (res['message'] as String?) ?? 'Unlocked session with civic PIN.',
-      );
-    } on ApiException catch (e) {
-      _showSnack(e.message);
+    final auth = context.read<AuthProvider>();
+    final ok = await auth.verifyCivicPin(_enteredPin);
+    if (!mounted) return;
+    if (ok) {
+      _showSnack('Unlocked session with civic PIN.');
+    } else {
+      _showSnack(auth.errorMessage ?? 'Invalid civic PIN.');
     }
   }
 
   Future<void> _revokeSession(DeviceSession session) async {
-    try {
-      await ApiService.revokeSession(session.id);
-      if (!mounted) return;
+    final auth = context.read<AuthProvider>();
+    final ok = await auth.revokeSession(session.id);
+    if (!mounted) return;
+    if (ok) {
       setState(() {
         _sessions = _sessions.where((s) => s.id != session.id).toList();
       });
       _showSnack('Revoked session: ${session.title}');
-    } on ApiException catch (e) {
-      _showSnack(e.message);
+    } else {
+      _showSnack(auth.errorMessage ?? 'Failed to revoke session.');
     }
   }
 
   Future<void> _signOutOtherDevices() async {
-    try {
-      await ApiService.signOutOtherDevices();
-      if (!mounted) return;
+    final auth = context.read<AuthProvider>();
+    final ok = await auth.signOutOtherDevices();
+    if (!mounted) return;
+    if (ok) {
       setState(() {
         _sessions = _sessions.where((s) => s.isCurrent).toList();
       });
       _showSnack('Signed out of all other devices.');
-    } on ApiException catch (e) {
-      _showSnack(e.message);
+    } else {
+      _showSnack(auth.errorMessage ?? 'Failed to sign out other devices.');
     }
   }
 
@@ -275,7 +258,7 @@ class _SecureAuthenticationPageState extends State<SecureAuthenticationPage> {
                       'Smart Local Body Portal',
                       style: TextStyle(
                         color: Color(0xFFC4DCEB),
-                        fontSize: 12.5,
+                        fontSize: 13.5,
                         fontWeight: FontWeight.w400,
                       ),
                     ),
@@ -305,7 +288,7 @@ class _SecureAuthenticationPageState extends State<SecureAuthenticationPage> {
                       'Protected',
                       style: TextStyle(
                         color: Colors.white,
-                        fontSize: 12,
+                        fontSize: 13.5,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -330,7 +313,7 @@ class _SecureAuthenticationPageState extends State<SecureAuthenticationPage> {
             'Verify your identity with a device passkey or 4-digit civic PIN, and review trusted sessions.',
             style: TextStyle(
               color: Color(0xFFD2E5F0),
-              fontSize: 13.5,
+              fontSize: 14.5,
               height: 1.4,
             ),
           ),
@@ -365,7 +348,7 @@ class _SecureAuthenticationPageState extends State<SecureAuthenticationPage> {
             'Enter 4-digit civic PIN',
             style: TextStyle(
               color: _textDark,
-              fontSize: 13,
+              fontSize: 14,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -459,7 +442,7 @@ class _SecureAuthenticationPageState extends State<SecureAuthenticationPage> {
           textAlign: TextAlign.center,
           style: TextStyle(
             color: _textMuted,
-            fontSize: 13.5,
+            fontSize: 14.5,
             height: 1.38,
           ),
         ),
@@ -580,7 +563,7 @@ class _SecureAuthenticationPageState extends State<SecureAuthenticationPage> {
                 '${_sessions.length} ${_sessions.length == 1 ? 'device' : 'devices'}',
                 style: const TextStyle(
                   color: _textMuted,
-                  fontSize: 13,
+                  fontSize: 14,
                   fontWeight: FontWeight.w500,
                 ),
               ),
@@ -637,7 +620,7 @@ class _SecureAuthenticationPageState extends State<SecureAuthenticationPage> {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: _textMuted,
-              fontSize: 12.5,
+              fontSize: 13.5,
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -685,7 +668,7 @@ class _SegmentTabButton extends StatelessWidget {
             color: selected
                 ? const Color(0xFF06466C)
                 : const Color(0xFF475569),
-            fontSize: 13.5,
+            fontSize: 14.5,
             fontWeight: FontWeight.w700,
           ),
         ),
@@ -736,7 +719,7 @@ class _SessionTile extends StatelessWidget {
                   session.subtitle,
                   style: const TextStyle(
                     color: Color(0xFF64748B),
-                    fontSize: 12.5,
+                    fontSize: 13.5,
                   ),
                 ),
               ],
@@ -754,7 +737,7 @@ class _SessionTile extends StatelessWidget {
                 'Current',
                 style: TextStyle(
                   color: Color(0xFF5A4BDA),
-                  fontSize: 12,
+                  fontSize: 13.5,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -769,7 +752,7 @@ class _SessionTile extends StatelessWidget {
                 minimumSize: Size.zero,
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 textStyle: const TextStyle(
-                  fontSize: 13,
+                  fontSize: 14,
                   fontWeight: FontWeight.w700,
                 ),
               ),

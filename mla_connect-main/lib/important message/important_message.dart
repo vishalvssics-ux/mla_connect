@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mla_connect_/navigation/main_shell.dart';
-import 'package:mla_connect_/services/api_service.dart';
+import 'package:mla_connect_/providers/mla_provider.dart';
+import 'package:provider/provider.dart';
 
 
 
@@ -60,54 +61,12 @@ class _ImportantAnnouncementsPageState
 
   AnnouncementCategory _selectedCategory = AnnouncementCategory.all;
 
-  List<AnnouncementItem> _announcements = [
-    const AnnouncementItem(
-      id: '1',
-      badgeLabel: 'Priority \u2022 Utilities',
-      timestamp: '2h ago',
-      title: 'Water supply maintenance \u2014 Ward 12',
-      description:
-          'Pipeline pressure testing scheduled Thursday, 6:00 AM \u2013 10:00 AM across Shivaji Nagar. Please store drinking water in advance.',
-      issuedBy: 'Issued by Municipal Water Works',
-      category: AnnouncementCategory.utilities,
-      isPriority: true,
-    ),
-    const AnnouncementItem(
-      id: '2',
-      badgeLabel: 'Traffic & Roads',
-      timestamp: 'Yesterday',
-      title: 'Night traffic diversion on MG Road',
-      description:
-          'Metro pillar inspection between 11:00 PM and 5:00 AM tonight. Vehicles will be routed via Station Road bypass.',
-      issuedBy: 'Issued by City Traffic Engineering',
-      category: AnnouncementCategory.traffic,
-    ),
-    const AnnouncementItem(
-      id: '3',
-      badgeLabel: 'Public Health',
-      timestamp: 'Dec 07',
-      title: 'Door-to-door dengue awareness drive',
-      description:
-          'Sanitation and health teams will inspect overhead tanks in Shivaji Nagar and Gandhi Chowk this Saturday from 8:00 AM.',
-      issuedBy: 'Issued by Ward Health Office',
-      category: AnnouncementCategory.health,
-    ),
-    const AnnouncementItem(
-      id: '4',
-      badgeLabel: 'Revenue & Tax',
-      timestamp: 'Dec 04',
-      title: 'Property tax early-bird rebate',
-      description:
-          'Pay FY 2026\u201327 municipal property tax online before December 31 to receive an automatic 5% early-payment rebate.',
-      issuedBy: 'Issued by Municipal Revenue Dept',
-      category: AnnouncementCategory.all,
-    ),
-  ];
-
   @override
   void initState() {
     super.initState();
-    _loadAnnouncements();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<MlaProvider>().fetchAnnouncements();
+    });
   }
 
   AnnouncementCategory _mapCategory(String cat) {
@@ -123,29 +82,20 @@ class _ImportantAnnouncementsPageState
     }
   }
 
-  Future<void> _loadAnnouncements() async {
-    try {
-      final res = await ApiService.getAnnouncements();
-      final list = (res['announcements'] as List<dynamic>?) ?? [];
-      if (!mounted || list.isEmpty) return;
-      setState(() {
-        _announcements = list.map((raw) {
-          final a = raw as Map<String, dynamic>;
-          return AnnouncementItem(
-            id: (a['_id'] ?? '').toString(),
-            badgeLabel: (a['badgeLabel'] ?? a['category'] ?? 'Notice').toString(),
-            timestamp: 'Active',
-            title: (a['title'] ?? '').toString(),
-            description: (a['description'] ?? '').toString(),
-            issuedBy: (a['issuedBy'] ?? 'Issued by Municipal Office').toString(),
-            category: _mapCategory((a['category'] ?? '').toString()),
-            isPriority: a['isPriority'] == true,
-          );
-        }).toList();
-      });
-    } catch (_) {
-      // Keep fallback announcements
-    }
+  List<AnnouncementItem> get _announcements {
+    final list = context.watch<MlaProvider>().announcements;
+    return list.map((a) {
+      return AnnouncementItem(
+        id: (a['_id'] ?? '').toString(),
+        badgeLabel: (a['badgeLabel'] ?? a['category'] ?? 'Notice').toString(),
+        timestamp: (a['createdAt'] ?? 'Active').toString().split('T').first,
+        title: (a['title'] ?? '').toString(),
+        description: (a['description'] ?? '').toString(),
+        issuedBy: (a['issuedBy'] ?? 'Issued by Municipal Office').toString(),
+        category: _mapCategory((a['category'] ?? '').toString()),
+        isPriority: a['isPriority'] == true,
+      );
+    }).toList();
   }
 
   List<AnnouncementItem> get _filteredAnnouncements {
@@ -193,7 +143,7 @@ class _ImportantAnnouncementsPageState
                     item.timestamp,
                     style: const TextStyle(
                       color: _textSecondary,
-                      fontSize: 12,
+                      fontSize: 13.5,
                     ),
                   ),
                 ],
@@ -212,7 +162,7 @@ class _ImportantAnnouncementsPageState
                 item.description,
                 style: const TextStyle(
                   color: Color(0xFF374151),
-                  fontSize: 13.5,
+                  fontSize: 14.5,
                   height: 1.5,
                 ),
               ),
@@ -221,7 +171,7 @@ class _ImportantAnnouncementsPageState
                 item.issuedBy,
                 style: const TextStyle(
                   color: _textSecondary,
-                  fontSize: 12,
+                  fontSize: 13.5,
                   fontWeight: FontWeight.w500,
                 ),
               ),
@@ -237,25 +187,19 @@ class _ImportantAnnouncementsPageState
     final visibleItems = _filteredAnnouncements;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF1C1E22),
+      backgroundColor: const Color(0xFFF6F7FA),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
+            constraints: const BoxConstraints(maxWidth: double.infinity),
             child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              margin: EdgeInsets.zero,
               decoration: BoxDecoration(
                 color: _pageBg,
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.35),
-                    blurRadius: 24,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
+                borderRadius: BorderRadius.zero,
+                boxShadow: const [],
               ),
-              clipBehavior: Clip.antiAlias,
+              clipBehavior: Clip.none,
               child: Column(
                 children: [
                   Expanded(
@@ -285,7 +229,7 @@ class _ImportantAnnouncementsPageState
                                       textAlign: TextAlign.center,
                                       style: TextStyle(
                                         color: _textSecondary,
-                                        fontSize: 13,
+                                        fontSize: 14,
                                       ),
                                     ),
                                   )
@@ -373,7 +317,7 @@ class _ImportantAnnouncementsPageState
                       'Ward 12 \u2022 Civic Notices',
                       style: TextStyle(
                         color: Color(0xFFC7DFEE),
-                        fontSize: 11.5,
+                        fontSize: 13,
                         height: 1.2,
                       ),
                     ),
@@ -403,7 +347,7 @@ class _ImportantAnnouncementsPageState
                       '${_announcements.length} Active',
                       style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 11,
+                        fontSize: 13,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -427,7 +371,7 @@ class _ImportantAnnouncementsPageState
             'Official municipal advisories, utility schedules, and ward alerts.',
             style: TextStyle(
               color: Color(0xFFCDE1EE),
-              fontSize: 12.5,
+              fontSize: 13.5,
               height: 1.4,
             ),
           ),
@@ -461,7 +405,7 @@ class _ImportantAnnouncementsPageState
                   category.label,
                   style: TextStyle(
                     color: isSelected ? Colors.white : const Color(0xFF4B5563),
-                    fontSize: 12,
+                    fontSize: 13.5,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -505,7 +449,7 @@ class _ImportantAnnouncementsPageState
                     item.timestamp,
                     style: const TextStyle(
                       color: _textSecondary,
-                      fontSize: 11.5,
+                      fontSize: 13,
                     ),
                   ),
                 ],
@@ -525,7 +469,7 @@ class _ImportantAnnouncementsPageState
                 item.description,
                 style: const TextStyle(
                   color: Color(0xFF4B5563),
-                  fontSize: 12,
+                  fontSize: 13.5,
                   height: 1.42,
                 ),
               ),
@@ -534,7 +478,7 @@ class _ImportantAnnouncementsPageState
                 item.issuedBy,
                 style: const TextStyle(
                   color: _textSecondary,
-                  fontSize: 11.5,
+                  fontSize: 13,
                 ),
               ),
             ],
@@ -582,7 +526,7 @@ class _CategoryBadge extends StatelessWidget {
               color: isPriority
                   ? const Color(0xFF2858A6)
                   : const Color(0xFF4B5563),
-              fontSize: 11,
+              fontSize: 13,
               fontWeight: FontWeight.w600,
             ),
           ),

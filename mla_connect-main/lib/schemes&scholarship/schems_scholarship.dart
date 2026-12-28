@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mla_connect_/navigation/main_shell.dart';
-import 'package:mla_connect_/services/api_client.dart';
-import 'package:mla_connect_/services/api_service.dart';
+import 'package:mla_connect_/providers/scheme_provider.dart';
+import 'package:provider/provider.dart';
 
 
 
@@ -28,84 +28,64 @@ class _SchemeScholarshipDetailPageState
   static const Color _docChipBg = Color(0xFFF3F5FA);
 
   String? _loadedId;
-  String _badgeLabel = 'Scholarship';
-  String _title = 'Youth Merit Scholarship';
-  String _subtitle = '\u20B925,000 / year \u2022 Apply before Dec 31, 2026';
-  String _benefitDetails = '\u20B925,000 annual direct bank transfer (DBT)';
-  String _department = 'Municipal Education & Youth Welfare';
-  String _applicationWindow = 'Nov 15 \u2013 Dec 31, 2026';
+  String _badgeLabel = '';
+  String _title = '';
+  String _subtitle = '';
+  String _benefitDetails = '';
+  String _department = '';
+  String _applicationWindow = '';
 
   bool _isSaved = false;
   bool _hasApplied = false;
 
-  List<String> _eligibilityCriteria = [
-    'Resident within municipal ward limits for at least 2 years.',
-    'Minimum 80% aggregate in Class 12 board examination.',
-    'Family annual income under \u20B94,50,000.',
-  ];
+  List<String> _eligibilityCriteria = [];
 
-  List<({IconData icon, String label})> _requiredDocuments = [
-    (icon: Icons.badge_outlined, label: 'Citizen ID'),
-    (icon: Icons.description_outlined, label: 'Marksheet'),
-    (icon: Icons.receipt_long_outlined, label: 'Income cert'),
-    (icon: Icons.account_balance_outlined, label: 'Bank passbook'),
-  ];
+  List<({IconData icon, String label})> _requiredDocuments = [];
 
   @override
   void initState() {
     super.initState();
-    _loadSchemeDetails();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadSchemeDetails());
   }
 
   Future<void> _loadSchemeDetails() async {
-    try {
-      Map<String, dynamic>? scheme;
-      if (widget.schemeId != null &&
-          widget.schemeId!.isNotEmpty &&
-          !widget.schemeId!.startsWith('sch-') &&
-          !widget.schemeId!.startsWith('grant-')) {
-        final res = await ApiService.getSchemeById(widget.schemeId!);
-        scheme = res['scheme'] as Map<String, dynamic>?;
-      } else {
-        final res = await ApiService.getScholarships();
-        final list = (res['schemes'] as List<dynamic>?) ?? [];
-        if (list.isNotEmpty) scheme = list.first as Map<String, dynamic>;
+    final provider = context.read<SchemeProvider>();
+    Map<String, dynamic>? scheme;
+    if (widget.schemeId != null && widget.schemeId!.isNotEmpty) {
+      await provider.fetchSchemeById(widget.schemeId!);
+      scheme = provider.selectedScheme;
+    } else {
+      await provider.fetchScholarships();
+      if (provider.scholarships.isNotEmpty) {
+        scheme = provider.scholarships.first;
       }
-      if (!mounted || scheme == null) return;
-      final s = scheme;
-      setState(() {
-        _loadedId = s['_id']?.toString();
-        _badgeLabel = (s['badgeLabel'] ?? _badgeLabel).toString();
-        _title = (s['title'] ?? _title).toString();
-        final amount = (s['benefitAmount'] ?? '').toString();
-        final deadline = (s['deadline'] ?? s['applicationWindow'] ?? '').toString();
-        if (amount.isNotEmpty || deadline.isNotEmpty) {
-          _subtitle = [amount, deadline].where((e) => e.isNotEmpty).join(' \u2022 ');
-        }
-        _benefitDetails = (s['benefitDetails'] ?? s['description'] ?? _benefitDetails).toString();
-        _department = (s['department'] ?? _department).toString();
-        _applicationWindow = (s['applicationWindow'] ?? _applicationWindow).toString();
-        _isSaved = s['isSaved'] == true;
-        _hasApplied = s['hasApplied'] == true;
-
-        final elig = (s['eligibilityCriteria'] as List<dynamic>?) ?? [];
-        if (elig.isNotEmpty) {
-          _eligibilityCriteria = elig.map((e) => e.toString()).toList();
-        }
-        final docs = (s['requiredDocuments'] as List<dynamic>?) ?? [];
-        if (docs.isNotEmpty) {
-          _requiredDocuments = docs.map((d) {
-            final map = d as Map<String, dynamic>;
-            return (
-              icon: Icons.description_outlined,
-              label: (map['label'] ?? 'Document').toString(),
-            );
-          }).toList();
-        }
-      });
-    } catch (_) {
-      // Fallback to default values
     }
+    if (!mounted || scheme == null) return;
+    final s = scheme;
+    setState(() {
+      _loadedId = s['_id']?.toString();
+      _badgeLabel = (s['badgeLabel'] ?? s['category'] ?? '').toString();
+      _title = (s['title'] ?? '').toString();
+      final amount = (s['benefitAmount'] ?? '').toString();
+      final deadline = (s['deadline'] ?? s['applicationWindow'] ?? '').toString();
+      _subtitle = [amount, deadline].where((e) => e.isNotEmpty).join(' \u2022 ');
+      _benefitDetails = (s['benefitDetails'] ?? s['description'] ?? '').toString();
+      _department = (s['department'] ?? '').toString();
+      _applicationWindow = (s['applicationWindow'] ?? '').toString();
+      _isSaved = s['isSaved'] == true;
+      _hasApplied = s['hasApplied'] == true;
+
+      final elig = (s['eligibilityCriteria'] as List<dynamic>?) ?? [];
+      _eligibilityCriteria = elig.map((e) => e.toString()).toList();
+      final docs = (s['requiredDocuments'] as List<dynamic>?) ?? [];
+      _requiredDocuments = docs.map((d) {
+        final map = d as Map<String, dynamic>;
+        return (
+          icon: Icons.description_outlined,
+          label: (map['label'] ?? 'Document').toString(),
+        );
+      }).toList();
+    });
   }
 
   void _showSnack(BuildContext context, String message) {
@@ -116,73 +96,53 @@ class _SchemeScholarshipDetailPageState
   }
 
   Future<void> _handleApply(BuildContext context) async {
-    if (_loadedId != null) {
-      try {
-        final res = await ApiService.applyForScheme(_loadedId!);
-        if (!mounted) return;
-        setState(() => _hasApplied = true);
-        _showSnack(
-          context,
-          (res['message'] as String?) ?? 'Application submitted for $_title',
-        );
-        return;
-      } on ApiException catch (e) {
-        if (!mounted) return;
-        _showSnack(context, e.message);
-        return;
-      }
+    if (_loadedId == null) return;
+    final provider = context.read<SchemeProvider>();
+    final res = await provider.applyForScheme(_loadedId!);
+    if (!mounted) return;
+    if (res != null) {
+      setState(() => _hasApplied = true);
+      _showSnack(
+        context,
+        (res['message'] as String?) ?? 'Application submitted for $_title',
+      );
+    } else {
+      _showSnack(context, provider.error ?? 'Application failed');
     }
-    setState(() => _hasApplied = true);
-    _showSnack(context, 'Application started for $_title');
   }
 
   Future<void> _toggleSave(BuildContext context) async {
-    if (_loadedId != null) {
-      try {
-        final res = await ApiService.toggleSaveScheme(_loadedId!);
-        if (!mounted) return;
-        setState(() => _isSaved = res['isSaved'] == true);
-        _showSnack(
-          context,
-          (res['message'] as String?) ??
-              (_isSaved ? 'Saved $_title for later' : 'Removed from saved'),
-        );
-        return;
-      } on ApiException catch (e) {
-        if (!mounted) return;
-        _showSnack(context, e.message);
-        return;
-      }
+    if (_loadedId == null) return;
+    final provider = context.read<SchemeProvider>();
+    final isSaved = await provider.toggleSaveScheme(_loadedId!);
+    if (!mounted) return;
+    if (isSaved != null) {
+      setState(() => _isSaved = isSaved);
+      _showSnack(
+        context,
+        _isSaved ? 'Saved $_title for later' : 'Removed from saved',
+      );
+    } else {
+      _showSnack(context, provider.error ?? 'Failed to update saved status');
     }
-    setState(() => _isSaved = !_isSaved);
-    _showSnack(
-      context,
-      _isSaved ? 'Saved $_title for later' : 'Removed from saved scholarships',
-    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF1C1E22),
+      backgroundColor: const Color(0xFFF6F7FA),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
+            constraints: const BoxConstraints(maxWidth: double.infinity),
             child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              margin: EdgeInsets.zero,
               decoration: BoxDecoration(
                 color: _pageBg,
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.35),
-                    blurRadius: 24,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
+                borderRadius: BorderRadius.zero,
+                boxShadow: const [],
               ),
-              clipBehavior: Clip.antiAlias,
+              clipBehavior: Clip.none,
               child: Column(
                 children: [
                   Expanded(
@@ -273,7 +233,7 @@ class _SchemeScholarshipDetailPageState
                       'Education & Welfare',
                       style: TextStyle(
                         color: Color(0xFFC7DFEE),
-                        fontSize: 11.5,
+                        fontSize: 13,
                         height: 1.2,
                       ),
                     ),
@@ -293,7 +253,7 @@ class _SchemeScholarshipDetailPageState
                   _badgeLabel,
                   style: const TextStyle(
                     color: _badgeTextPurple,
-                    fontSize: 11,
+                    fontSize: 13,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -315,7 +275,7 @@ class _SchemeScholarshipDetailPageState
             _subtitle,
             style: const TextStyle(
               color: Color(0xFFCDE1EE),
-              fontSize: 12,
+              fontSize: 13.5,
             ),
           ),
         ],
@@ -406,7 +366,7 @@ class _SchemeScholarshipDetailPageState
                       item,
                       style: const TextStyle(
                         color: Color(0xFF4B5563),
-                        fontSize: 12.5,
+                        fontSize: 13.5,
                         height: 1.4,
                       ),
                     ),
@@ -477,7 +437,7 @@ class _SchemeScholarshipDetailPageState
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             color: _textPrimary,
-                            fontSize: 12,
+                            fontSize: 13.5,
                             fontWeight: FontWeight.w500,
                           ),
                         ),
@@ -506,7 +466,7 @@ class _SchemeScholarshipDetailPageState
         label: Text(
           _hasApplied ? 'Application in progress' : 'Apply for scholarship',
           style: const TextStyle(
-            fontSize: 13.5,
+            fontSize: 14.5,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -536,7 +496,7 @@ class _SchemeScholarshipDetailPageState
         label: Text(
           _isSaved ? 'Saved for later' : 'Save for later',
           style: const TextStyle(
-            fontSize: 13,
+            fontSize: 14,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -591,7 +551,7 @@ class _InfoDetailRow extends StatelessWidget {
                 label,
                 style: const TextStyle(
                   color: _textSecondary,
-                  fontSize: 11.5,
+                  fontSize: 13,
                 ),
               ),
               const SizedBox(height: 2),
@@ -599,7 +559,7 @@ class _InfoDetailRow extends StatelessWidget {
                 value,
                 style: const TextStyle(
                   color: _textPrimary,
-                  fontSize: 12.5,
+                  fontSize: 13.5,
                   fontWeight: FontWeight.w600,
                   height: 1.35,
                 ),

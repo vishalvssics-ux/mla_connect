@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:mla_connect_/complaint%20details/complaint_details.dart';
 import 'package:mla_connect_/navigation/main_shell.dart';
 import 'package:mla_connect_/notification/notification_page.dart';
-import 'package:mla_connect_/services/api_service.dart';
+import 'package:mla_connect_/providers/complaint_provider.dart';
 import 'package:mla_connect_/voice%20complaint/voice_complaint.dart';
+import 'package:provider/provider.dart';
 
 
 
@@ -62,45 +63,10 @@ class _RecentComplaintsPageState extends State<RecentComplaintsPage> {
   ComplaintStatusFilter _selectedFilter = ComplaintStatusFilter.all;
   String _searchQuery = '';
 
-  List<GrievanceItem> _complaints = [
-    const GrievanceItem(
-      ticketId: '#GRV-4821',
-      title: 'Streetlight outage near MG Road',
-      description:
-          'Three LED poles unlit opposite Central Market gate since Monday evening.',
-      metaText: 'Ward Electrical Team \u2022 2h ago',
-      status: ComplaintStatusFilter.inProgress,
-    ),
-    const GrievanceItem(
-      ticketId: '#GRV-4815',
-      title: 'Pothole repair near Shivaji Park',
-      description:
-          'Deep waterlogged pothole at the school crossing causing slow traffic.',
-      metaText: 'Awaiting inspection \u2022 Dec 08',
-      status: ComplaintStatusFilter.open,
-    ),
-    const GrievanceItem(
-      ticketId: '#GRV-4790',
-      title: 'Storm drain cleaning \u2014 Gandhi Chowk',
-      description:
-          'Silt cleared and drain cover replaced along the east footpath.',
-      metaText: 'Sanitation Dept \u2022 Dec 06',
-      status: ComplaintStatusFilter.resolved,
-    ),
-    const GrievanceItem(
-      ticketId: '#GRV-4762',
-      title: 'Irregular waste collection \u2014 Lane 4',
-      description:
-          'Morning collection van route restored to 7:30 AM daily schedule.',
-      metaText: 'Solid Waste Mgmt \u2022 Dec 02',
-      status: ComplaintStatusFilter.resolved,
-    ),
-  ];
-
   @override
   void initState() {
     super.initState();
-    _loadComplaints();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadComplaints());
   }
 
   ComplaintStatusFilter _mapStatus(String status) {
@@ -114,30 +80,24 @@ class _RecentComplaintsPageState extends State<RecentComplaintsPage> {
     }
   }
 
-  Future<void> _loadComplaints() async {
-    try {
-      final res = await ApiService.getComplaints();
-      final list = (res['complaints'] as List<dynamic>?) ?? [];
-      if (!mounted || list.isEmpty) return;
-      setState(() {
-        _complaints = list.map((raw) {
-          final c = raw as Map<String, dynamic>;
-          final officer = c['assignedOfficer'] as Map<String, dynamic>?;
-          final dept = (officer?['department'] ?? 'Ward Office').toString();
-          final loc = (c['location'] ?? '').toString();
-          return GrievanceItem(
-            id: c['_id']?.toString(),
-            ticketId: (c['ticketId'] ?? '#GRV-0000').toString(),
-            title: (c['title'] ?? '').toString(),
-            description: (c['description'] ?? '').toString(),
-            metaText: loc.isNotEmpty ? '$dept \u2022 $loc' : dept,
-            status: _mapStatus((c['status'] ?? 'Open').toString()),
-          );
-        }).toList();
-      });
-    } catch (_) {
-      // Keep fallback items if offline
-    }
+  Future<void> _loadComplaints() =>
+      context.read<ComplaintProvider>().fetchComplaints();
+
+  List<GrievanceItem> get _complaints {
+    final list = context.watch<ComplaintProvider>().complaints;
+    return list.map((c) {
+      final officer = c['assignedOfficer'] as Map<String, dynamic>?;
+      final dept = (officer?['department'] ?? 'Ward Office').toString();
+      final loc = (c['location'] ?? '').toString();
+      return GrievanceItem(
+        id: c['_id']?.toString(),
+        ticketId: (c['ticketId'] ?? '#GRV-0000').toString(),
+        title: (c['title'] ?? '').toString(),
+        description: (c['description'] ?? '').toString(),
+        metaText: loc.isNotEmpty ? '$dept \u2022 $loc' : dept,
+        status: _mapStatus((c['status'] ?? 'Open').toString()),
+      );
+    }).toList();
   }
 
   @override
@@ -173,25 +133,19 @@ class _RecentComplaintsPageState extends State<RecentComplaintsPage> {
     final visibleComplaints = _filteredComplaints;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF1C1E22),
+      backgroundColor: const Color(0xFFF6F7FA),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
+            constraints: const BoxConstraints(maxWidth: double.infinity),
             child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              margin: EdgeInsets.zero,
               decoration: BoxDecoration(
                 color: _pageBg,
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.35),
-                    blurRadius: 24,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
+                borderRadius: BorderRadius.zero,
+                boxShadow: const [],
               ),
-              clipBehavior: Clip.antiAlias,
+              clipBehavior: Clip.none,
               child: Column(
                 children: [
                   Expanded(
@@ -225,7 +179,7 @@ class _RecentComplaintsPageState extends State<RecentComplaintsPage> {
                                       textAlign: TextAlign.center,
                                       style: TextStyle(
                                         color: _textSecondary,
-                                        fontSize: 13,
+                                        fontSize: 14,
                                       ),
                                     ),
                                   )
@@ -309,7 +263,7 @@ class _RecentComplaintsPageState extends State<RecentComplaintsPage> {
                       'Ward 12 \u2022 Shivaji Nagar',
                       style: TextStyle(
                         color: Color(0xFFC7DFEE),
-                        fontSize: 11.5,
+                        fontSize: 13,
                         height: 1.2,
                       ),
                     ),
@@ -348,7 +302,7 @@ class _RecentComplaintsPageState extends State<RecentComplaintsPage> {
             'Track grievance progress, officer assignments, and resolution notes.',
             style: TextStyle(
               color: Color(0xFFCDE1EE),
-              fontSize: 12.5,
+              fontSize: 13.5,
               height: 1.4,
             ),
           ),
@@ -367,10 +321,10 @@ class _RecentComplaintsPageState extends State<RecentComplaintsPage> {
       child: TextField(
         controller: _searchController,
         onChanged: (value) => setState(() => _searchQuery = value),
-        style: const TextStyle(color: _textPrimary, fontSize: 13),
+        style: const TextStyle(color: _textPrimary, fontSize: 14),
         decoration: InputDecoration(
           hintText: 'Search by #GRV ID or location',
-          hintStyle: const TextStyle(color: _textSecondary, fontSize: 12.5),
+          hintStyle: const TextStyle(color: _textSecondary, fontSize: 13.5),
           prefixIcon: const Icon(
             Icons.search_rounded,
             color: _textSecondary,
@@ -430,7 +384,7 @@ class _RecentComplaintsPageState extends State<RecentComplaintsPage> {
                   label,
                   style: TextStyle(
                     color: isSelected ? Colors.white : const Color(0xFF4B5563),
-                    fontSize: 11.5,
+                    fontSize: 13,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -457,7 +411,7 @@ class _RecentComplaintsPageState extends State<RecentComplaintsPage> {
         label: const Text(
           'File a new complaint',
           style: TextStyle(
-            fontSize: 13.5,
+            fontSize: 14.5,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -504,7 +458,7 @@ class _RecentComplaintsPageState extends State<RecentComplaintsPage> {
                     item.ticketId,
                     style: const TextStyle(
                       color: _textSecondary,
-                      fontSize: 11.5,
+                      fontSize: 13,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -521,7 +475,7 @@ class _RecentComplaintsPageState extends State<RecentComplaintsPage> {
                       item.status.label,
                       style: TextStyle(
                         color: badgeTextColor,
-                        fontSize: 11,
+                        fontSize: 13,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -533,7 +487,7 @@ class _RecentComplaintsPageState extends State<RecentComplaintsPage> {
                 item.title,
                 style: const TextStyle(
                   color: _textPrimary,
-                  fontSize: 13.5,
+                  fontSize: 14.5,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -542,7 +496,7 @@ class _RecentComplaintsPageState extends State<RecentComplaintsPage> {
                 item.description,
                 style: const TextStyle(
                   color: Color(0xFF4B5563),
-                  fontSize: 12,
+                  fontSize: 13.5,
                   height: 1.4,
                 ),
               ),
@@ -555,7 +509,7 @@ class _RecentComplaintsPageState extends State<RecentComplaintsPage> {
                       item.metaText,
                       style: const TextStyle(
                         color: _textSecondary,
-                        fontSize: 11.5,
+                        fontSize: 13,
                       ),
                     ),
                   ),

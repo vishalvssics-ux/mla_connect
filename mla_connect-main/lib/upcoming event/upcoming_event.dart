@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:mla_connect_/event%20details/event_details.dart';
 import 'package:mla_connect_/navigation/main_shell.dart';
-import 'package:mla_connect_/services/api_client.dart';
-import 'package:mla_connect_/services/api_service.dart';
+import 'package:mla_connect_/providers/event_provider.dart';
+import 'package:provider/provider.dart';
 
 
 enum EventCategory {
@@ -59,43 +59,6 @@ class _UpcomingEventsPageState extends State<UpcomingEventsPage> {
   static const Color _pillBg = Color(0xFFEEF1F7);
 
   EventCategory _selectedCategory = EventCategory.all;
-  final Set<String> _rsvpedEventIds = <String>{};
-
-  List<WardEvent> _events = [
-    const WardEvent(
-      id: 'evt-1',
-      month: 'DEC',
-      day: '14',
-      badgeLabel: 'Townhall',
-      time: '10:30 AM',
-      title: 'Ward 12 Jan Sunwai',
-      venue: 'Civic Hall, Shivaji Nagar',
-      note: 'Open to all Ward 12 residents',
-      category: EventCategory.townhall,
-    ),
-    const WardEvent(
-      id: 'evt-2',
-      month: 'DEC',
-      day: '18',
-      badgeLabel: 'Health Camp',
-      time: '8:30 AM',
-      title: 'Senior Citizen Health Camp',
-      venue: 'Primary Health Center, Gandhi Chowk',
-      note: 'Free BP & eye screening',
-      category: EventCategory.health,
-    ),
-    const WardEvent(
-      id: 'evt-3',
-      month: 'DEC',
-      day: '21',
-      badgeLabel: 'Community',
-      time: '7:00 AM',
-      title: 'Lake View Park Clean-up Drive',
-      venue: 'Lake View Colony, Gate 2',
-      note: 'Gloves & kits provided',
-      category: EventCategory.community,
-    ),
-  ];
 
   static const List<String> _months = [
     'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN',
@@ -105,7 +68,9 @@ class _UpcomingEventsPageState extends State<UpcomingEventsPage> {
   @override
   void initState() {
     super.initState();
-    _loadEvents();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<EventProvider>().fetchEvents();
+    });
   }
 
   EventCategory _mapCategory(String cat) {
@@ -121,42 +86,32 @@ class _UpcomingEventsPageState extends State<UpcomingEventsPage> {
     }
   }
 
-  Future<void> _loadEvents() async {
-    try {
-      final res = await ApiService.getEvents();
-      final list = (res['events'] as List<dynamic>?) ?? [];
-      if (!mounted || list.isEmpty) return;
-      final loaded = <WardEvent>[];
-      final rsvps = <String>{};
-      for (final raw in list) {
-        final e = raw as Map<String, dynamic>;
-        final id = (e['_id'] ?? '').toString();
-        final dateStr = (e['eventDate'] ?? '').toString();
-        final dt = DateTime.tryParse(dateStr) ?? DateTime(2026, 12, 14);
-        if (e['isRsvped'] == true) rsvps.add(id);
-        loaded.add(
-          WardEvent(
-            id: id,
-            month: _months[dt.month - 1],
-            day: dt.day.toString().padLeft(2, '0'),
-            badgeLabel: (e['badgeLabel'] ?? e['category'] ?? 'Event').toString(),
-            time: (e['startTime'] ?? '').toString(),
-            title: (e['title'] ?? '').toString(),
-            venue: (e['venue'] ?? '').toString(),
-            note: (e['note'] ?? '').toString(),
-            category: _mapCategory((e['category'] ?? '').toString()),
-          ),
-        );
-      }
-      setState(() {
-        _events = loaded;
-        _rsvpedEventIds
-          ..clear()
-          ..addAll(rsvps);
-      });
-    } catch (_) {
-      // Keep fallback events
-    }
+  Set<String> get _rsvpedEventIds {
+    final raw = context.watch<EventProvider>().events;
+    return raw
+        .where((e) => e['isRsvped'] == true)
+        .map((e) => (e['_id'] ?? '').toString())
+        .toSet();
+  }
+
+  List<WardEvent> get _events {
+    final list = context.watch<EventProvider>().events;
+    return list.map((e) {
+      final id = (e['_id'] ?? '').toString();
+      final dateStr = (e['eventDate'] ?? '').toString();
+      final dt = DateTime.tryParse(dateStr) ?? DateTime.now();
+      return WardEvent(
+        id: id,
+        month: _months[dt.month - 1],
+        day: dt.day.toString().padLeft(2, '0'),
+        badgeLabel: (e['badgeLabel'] ?? e['category'] ?? 'Event').toString(),
+        time: (e['startTime'] ?? '').toString(),
+        title: (e['title'] ?? '').toString(),
+        venue: (e['venue'] ?? '').toString(),
+        note: (e['note'] ?? '').toString(),
+        category: _mapCategory((e['category'] ?? '').toString()),
+      );
+    }).toList();
   }
 
   List<WardEvent> get _filteredEvents {
@@ -169,55 +124,27 @@ class _UpcomingEventsPageState extends State<UpcomingEventsPage> {
   }
 
   Future<void> _toggleRsvp(BuildContext context, WardEvent event) async {
-    if (!event.id.startsWith('evt-')) {
-      try {
-        final res = await ApiService.toggleEventRsvp(event.id);
-        if (!mounted) return;
-        setState(() {
-          if (res['isRsvped'] == true) {
-            _rsvpedEventIds.add(event.id);
-          } else {
-            _rsvpedEventIds.remove(event.id);
-          }
-        });
-        ScaffoldMessenger.of(context).hideCurrentSnackBar();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              (res['message'] as String?) ?? 'RSVP updated for ${event.title}',
-            ),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-        return;
-      } on ApiException catch (e) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message), behavior: SnackBarBehavior.floating),
-        );
-        return;
-      }
-    }
-    setState(() {
-      if (_rsvpedEventIds.contains(event.id)) {
-        _rsvpedEventIds.remove(event.id);
-      } else {
-        _rsvpedEventIds.add(event.id);
-      }
-    });
-
-    final isConfirmed = _rsvpedEventIds.contains(event.id);
+    final provider = context.read<EventProvider>();
+    final res = await provider.toggleRsvp(event.id);
+    if (!mounted) return;
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          isConfirmed
-              ? 'RSVP confirmed for ${event.title}'
-              : 'RSVP cancelled for ${event.title}',
+    if (res != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            (res['message'] as String?) ?? 'RSVP updated for ${event.title}',
+          ),
+          behavior: SnackBarBehavior.floating,
         ),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(provider.error ?? 'Failed to update RSVP'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
   @override
@@ -225,25 +152,19 @@ class _UpcomingEventsPageState extends State<UpcomingEventsPage> {
     final visibleEvents = _filteredEvents;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF1C1E22),
+      backgroundColor: const Color(0xFFF6F7FA),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
+            constraints: const BoxConstraints(maxWidth: double.infinity),
             child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              margin: EdgeInsets.zero,
               decoration: BoxDecoration(
                 color: _pageBg,
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.35),
-                    blurRadius: 24,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
+                borderRadius: BorderRadius.zero,
+                boxShadow: const [],
               ),
-              clipBehavior: Clip.antiAlias,
+              clipBehavior: Clip.none,
               child: Column(
                 children: [
                   Expanded(
@@ -254,23 +175,74 @@ class _UpcomingEventsPageState extends State<UpcomingEventsPage> {
                           _buildHeader(context),
                           Padding(
                             padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                _buildFilterChips(),
-                                const SizedBox(height: 16),
-                                ...List.generate(visibleEvents.length, (index) {
-                                  final event = visibleEvents[index];
-                                  return Padding(
-                                    padding: EdgeInsets.only(
-                                      bottom: index == visibleEvents.length - 1
-                                          ? 0
-                                          : 12,
-                                    ),
-                                    child: _buildEventCard(context, event),
-                                  );
-                                }),
-                              ],
+                            child: Builder(
+                              builder: (context) {
+                                final eventProvider =
+                                    context.watch<EventProvider>();
+                                return Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    _buildFilterChips(),
+                                    const SizedBox(height: 16),
+                                    if (eventProvider.isLoading &&
+                                        visibleEvents.isEmpty)
+                                      const Padding(
+                                        padding:
+                                            EdgeInsets.symmetric(vertical: 32),
+                                        child: Center(
+                                          child: CircularProgressIndicator(),
+                                        ),
+                                      )
+                                    else if (visibleEvents.isEmpty)
+                                      Container(
+                                        width: double.infinity,
+                                        padding: const EdgeInsets.all(18),
+                                        decoration: BoxDecoration(
+                                          color: _cardBg,
+                                          borderRadius:
+                                              BorderRadius.circular(14),
+                                          border:
+                                              Border.all(color: _borderColor),
+                                        ),
+                                        child: Column(
+                                          children: [
+                                            Text(
+                                              eventProvider.error ??
+                                                  'No upcoming events found.',
+                                              textAlign: TextAlign.center,
+                                              style: const TextStyle(
+                                                color: _textSecondary,
+                                                fontSize: 13.5,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 10),
+                                            TextButton(
+                                              onPressed: () => context
+                                                  .read<EventProvider>()
+                                                  .fetchEvents(),
+                                              child: const Text('Retry'),
+                                            ),
+                                          ],
+                                        ),
+                                      )
+                                    else
+                                      ...List.generate(visibleEvents.length,
+                                          (index) {
+                                        final event = visibleEvents[index];
+                                        return Padding(
+                                          padding: EdgeInsets.only(
+                                            bottom: index ==
+                                                    visibleEvents.length - 1
+                                                ? 0
+                                                : 12,
+                                          ),
+                                          child:
+                                              _buildEventCard(context, event),
+                                        );
+                                      }),
+                                  ],
+                                );
+                              },
                             ),
                           ),
                         ],
@@ -339,7 +311,7 @@ class _UpcomingEventsPageState extends State<UpcomingEventsPage> {
                       'Ward 12 \u2022 Community',
                       style: TextStyle(
                         color: Color(0xFFC7DFEE),
-                        fontSize: 11.5,
+                        fontSize: 13,
                         height: 1.2,
                       ),
                     ),
@@ -369,7 +341,7 @@ class _UpcomingEventsPageState extends State<UpcomingEventsPage> {
                       '${_events.length} Upcoming',
                       style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 11,
+                        fontSize: 13,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -393,7 +365,7 @@ class _UpcomingEventsPageState extends State<UpcomingEventsPage> {
             'Public hearings, health camps, and neighborhood drives in your ward.',
             style: TextStyle(
               color: Color(0xFFCDE1EE),
-              fontSize: 12.5,
+              fontSize: 13.5,
               height: 1.4,
             ),
           ),
@@ -427,7 +399,7 @@ class _UpcomingEventsPageState extends State<UpcomingEventsPage> {
                   category.label,
                   style: TextStyle(
                     color: isSelected ? Colors.white : const Color(0xFF4B5563),
-                    fontSize: 11.5,
+                    fontSize: 13,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -449,7 +421,11 @@ class _UpcomingEventsPageState extends State<UpcomingEventsPage> {
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(builder: (_) => EventDetailsPage(eventId: event.id)),
-        ).then((_) => _loadEvents()),
+        ).then((_) {
+          if (context.mounted) {
+            context.read<EventProvider>().fetchEvents();
+          }
+        }),
         borderRadius: BorderRadius.circular(14),
         child: Container(
           width: double.infinity,
@@ -477,7 +453,7 @@ class _UpcomingEventsPageState extends State<UpcomingEventsPage> {
                       event.month,
                       style: const TextStyle(
                         color: _deepTeal,
-                        fontSize: 10,
+                        fontSize: 12,
                         fontWeight: FontWeight.w700,
                         letterSpacing: 0.4,
                       ),
@@ -516,7 +492,7 @@ class _UpcomingEventsPageState extends State<UpcomingEventsPage> {
                             event.badgeLabel,
                             style: const TextStyle(
                               color: Color(0xFF4B5563),
-                              fontSize: 10.5,
+                              fontSize: 12,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -525,7 +501,7 @@ class _UpcomingEventsPageState extends State<UpcomingEventsPage> {
                           event.time,
                           style: const TextStyle(
                             color: _textSecondary,
-                            fontSize: 11,
+                            fontSize: 13,
                           ),
                         ),
                       ],
@@ -535,7 +511,7 @@ class _UpcomingEventsPageState extends State<UpcomingEventsPage> {
                       event.title,
                       style: const TextStyle(
                         color: _textPrimary,
-                        fontSize: 13.5,
+                        fontSize: 14.5,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -544,7 +520,7 @@ class _UpcomingEventsPageState extends State<UpcomingEventsPage> {
                       event.venue,
                       style: const TextStyle(
                         color: _textSecondary,
-                        fontSize: 11.5,
+                        fontSize: 13,
                       ),
                     ),
                   ],
@@ -563,7 +539,7 @@ class _UpcomingEventsPageState extends State<UpcomingEventsPage> {
                   event.note,
                   style: const TextStyle(
                     color: _textSecondary,
-                    fontSize: 11.5,
+                    fontSize: 13,
                   ),
                 ),
               ),
@@ -584,7 +560,7 @@ class _UpcomingEventsPageState extends State<UpcomingEventsPage> {
                   child: Text(
                     isRsvped ? 'Going' : 'RSVP',
                     style: const TextStyle(
-                      fontSize: 11.5,
+                      fontSize: 13,
                       fontWeight: FontWeight.w600,
                     ),
                   ),

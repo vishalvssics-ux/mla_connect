@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:mla_connect_/main.dart';
 import 'package:mla_connect_/navigation/main_shell.dart';
+import 'package:mla_connect_/providers/auth_provider.dart';
 import 'package:mla_connect_/services/api_client.dart';
 import 'package:mla_connect_/services/api_service.dart';
+import 'package:provider/provider.dart';
 
 class CitizenProfilePage extends StatefulWidget {
   const CitizenProfilePage({super.key});
@@ -22,9 +24,9 @@ class _CitizenProfilePageState extends State<CitizenProfilePage> {
   static const Color dangerBg = Color(0xFFFDE8E4);
   static const Color dangerBorder = Color(0xFFF5B8AE);
 
-  final _nameController = TextEditingController(text: 'Ananya Deshmukh');
-  final _phoneController = TextEditingController(text: '+91 98201 44120');
-  final _emailController = TextEditingController(text: 'ananya@ward12.in');
+  final _nameController = TextEditingController();
+  final _phoneController = TextEditingController();
+  final _emailController = TextEditingController();
 
   final List<String> _wards = [
     'Ward 12 — Shivaji Nagar',
@@ -37,30 +39,28 @@ class _CitizenProfilePageState extends State<CitizenProfilePage> {
     'Ward 19 — Viman Nagar',
   ];
   String _selectedWard = 'Ward 12 — Shivaji Nagar';
-  String _citizenId = 'NS-20491';
+  String _citizenId = '';
 
-  bool _passkeyEnabled = true;
-  bool _twoFactorSmsEnabled = true;
+  bool _passkeyEnabled = false;
+  bool _twoFactorSmsEnabled = false;
   bool _showLogoutConfirm = false;
   bool _isSaving = false;
 
   @override
   void initState() {
     super.initState();
-    _loadProfile();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadProfile());
   }
 
   Future<void> _loadProfile() async {
-    final cached = ApiClient.instance.currentUser;
-    if (cached != null) _applyUser(cached);
-    try {
-      final res = await ApiService.getProfile();
-      if (!mounted) return;
-      if (res['user'] is Map<String, dynamic>) {
-        setState(() => _applyUser(res['user'] as Map<String, dynamic>));
-      }
-    } catch (_) {
-      // Fallback to cached values
+    final auth = context.read<AuthProvider>();
+    if (auth.user != null) {
+      setState(() => _applyUser(auth.user!));
+    }
+    await auth.fetchProfile();
+    if (!mounted) return;
+    if (auth.user != null) {
+      setState(() => _applyUser(auth.user!));
     }
   }
 
@@ -80,20 +80,21 @@ class _CitizenProfilePageState extends State<CitizenProfilePage> {
 
   Future<void> _saveProfileChanges() async {
     setState(() => _isSaving = true);
-    try {
-      await ApiService.updateProfile({
-        'fullName': _nameController.text.trim(),
-        'mobile': _phoneController.text.trim(),
-        'email': _emailController.text.trim(),
-        'ward': _selectedWard,
-        'passkeyEnabled': _passkeyEnabled,
-        'twoFactorSmsEnabled': _twoFactorSmsEnabled,
-      });
+    final auth = context.read<AuthProvider>();
+    final ok = await auth.updateProfile({
+      'fullName': _nameController.text.trim(),
+      'mobile': _phoneController.text.trim(),
+      'email': _emailController.text.trim(),
+      'ward': _selectedWard,
+      'passkeyEnabled': _passkeyEnabled,
+      'twoFactorSmsEnabled': _twoFactorSmsEnabled,
+    });
+    if (!mounted) return;
+    setState(() => _isSaving = false);
+    if (ok) {
       _showSnack('Profile changes saved for ${_nameController.text.trim()}');
-    } on ApiException catch (e) {
-      _showSnack(e.message);
-    } finally {
-      if (mounted) setState(() => _isSaving = false);
+    } else {
+      _showSnack(auth.errorMessage ?? 'Failed to save profile');
     }
   }
 
@@ -155,18 +156,18 @@ class _CitizenProfilePageState extends State<CitizenProfilePage> {
                 height: 44,
                 child: ElevatedButton(
                   onPressed: () async {
-                    try {
-                      await ApiService.updatePassword(
-                        currentPassword: currentCtrl.text,
-                        newPassword: newCtrl.text,
-                      );
-                      if (!mounted) return;
-                      Navigator.pop(sheetCtx);
-                      _showSnack('Password updated successfully');
-                    } on ApiException catch (e) {
-                      Navigator.pop(sheetCtx);
-                      _showSnack(e.message);
-                    }
+                    final auth = context.read<AuthProvider>();
+                    final ok = await auth.updatePassword(
+                      currentPassword: currentCtrl.text,
+                      newPassword: newCtrl.text,
+                    );
+                    if (!mounted) return;
+                    Navigator.pop(sheetCtx);
+                    _showSnack(
+                      ok
+                          ? 'Password updated successfully'
+                          : (auth.errorMessage ?? 'Failed to update password'),
+                    );
                   },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: primaryTeal,
@@ -295,7 +296,7 @@ class _CitizenProfilePageState extends State<CitizenProfilePage> {
                           'NagarSeva Account',
                           style: TextStyle(
                             color: Color(0xFFB8D4E3),
-                            fontSize: 12,
+                            fontSize: 13.5,
                           ),
                         ),
                       ],
@@ -316,7 +317,7 @@ class _CitizenProfilePageState extends State<CitizenProfilePage> {
                           'Verified',
                           style: TextStyle(
                             color: Colors.white,
-                            fontSize: 12,
+                            fontSize: 13.5,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -367,7 +368,7 @@ class _CitizenProfilePageState extends State<CitizenProfilePage> {
                           '$_selectedWard  •  ID: $_citizenId',
                           style: const TextStyle(
                             color: Color(0xFFCCE1EC),
-                            fontSize: 13,
+                            fontSize: 14,
                           ),
                         ),
                       ],
@@ -509,7 +510,7 @@ class _CitizenProfilePageState extends State<CitizenProfilePage> {
             label,
             style: const TextStyle(
               color: textDark,
-              fontSize: 13,
+              fontSize: 14,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -518,7 +519,7 @@ class _CitizenProfilePageState extends State<CitizenProfilePage> {
               statusText,
               style: const TextStyle(
                 color: badgeBlue,
-                fontSize: 12,
+                fontSize: 13.5,
                 fontWeight: FontWeight.w500,
               ),
             ),
@@ -649,7 +650,7 @@ class _CitizenProfilePageState extends State<CitizenProfilePage> {
               const SizedBox(height: 2),
               Text(
                 subtitle,
-                style: const TextStyle(color: textMuted, fontSize: 12),
+                style: const TextStyle(color: textMuted, fontSize: 13.5),
               ),
             ],
           ),
@@ -706,7 +707,7 @@ class _CitizenProfilePageState extends State<CitizenProfilePage> {
                   'End your current citizen session on this device?',
                   style: TextStyle(
                     color: dangerRed,
-                    fontSize: 13,
+                    fontSize: 14,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -728,7 +729,7 @@ class _CitizenProfilePageState extends State<CitizenProfilePage> {
                           ),
                           child: const Text(
                             'Cancel',
-                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
                           ),
                         ),
                       ),
@@ -759,7 +760,7 @@ class _CitizenProfilePageState extends State<CitizenProfilePage> {
                           ),
                           child: const Text(
                             'Confirm log out',
-                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
                           ),
                         ),
                       ),
@@ -784,7 +785,7 @@ class _CitizenProfilePageState extends State<CitizenProfilePage> {
           child: Text(
             'Encrypted citizen session  •  Two-factor ready',
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: textMuted, fontSize: 12),
+            style: TextStyle(color: textMuted, fontSize: 13.5),
           ),
         ),
       ],

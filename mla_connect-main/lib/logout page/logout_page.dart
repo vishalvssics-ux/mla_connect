@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mla_connect_/main.dart';
-import 'package:mla_connect_/services/api_client.dart';
-import 'package:mla_connect_/services/api_service.dart';
+import 'package:mla_connect_/providers/auth_provider.dart';
+import 'package:provider/provider.dart';
 
 
 class LogoutPage extends StatefulWidget {
@@ -29,20 +29,21 @@ class _LogoutPageState extends State<LogoutPage> {
   bool _isLoggedOut = false;
   bool _isLoggingOut = false;
 
-  String get _displayName =>
-      (ApiClient.instance.currentUser?['fullName'] ?? 'Ananya Deshmukh')
-          .toString();
+  String get _displayName {
+    final name = context.read<AuthProvider>().fullName;
+    return name.isNotEmpty ? name : 'Citizen';
+  }
 
   String get _displayMeta {
-    final user = ApiClient.instance.currentUser;
-    final mobile = (user?['mobile'] ?? '+91 98201 ••••20').toString();
-    final ward = (user?['ward'] ?? 'Ward 12').toString();
+    final auth = context.read<AuthProvider>();
+    final mobile = auth.mobile.isNotEmpty ? auth.mobile : 'No mobile';
+    final ward = auth.ward.isNotEmpty ? auth.ward : 'No ward';
     return '$mobile \u2022 $ward';
   }
 
   String get _initials {
     final parts = _displayName.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
-    if (parts.isEmpty) return 'AD';
+    if (parts.isEmpty) return 'C';
     if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
     return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
   }
@@ -50,7 +51,9 @@ class _LogoutPageState extends State<LogoutPage> {
   Future<void> _handleLogout() async {
     setState(() => _isLoggingOut = true);
     try {
-      await ApiService.logout(signOutAllDevices: _signOutAllDevices);
+      await context.read<AuthProvider>().logout(
+            signOutAllDevices: _signOutAllDevices,
+          );
       if (!mounted) return;
       setState(() => _isLoggedOut = true);
     } finally {
@@ -68,25 +71,19 @@ class _LogoutPageState extends State<LogoutPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF1C1E22),
+      backgroundColor: const Color(0xFFF6F7FA),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
+            constraints: const BoxConstraints(maxWidth: double.infinity),
             child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              margin: EdgeInsets.zero,
               decoration: BoxDecoration(
                 color: _pageBg,
-                borderRadius: BorderRadius.circular(18),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.35),
-                    blurRadius: 24,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
+                borderRadius: BorderRadius.zero,
+                boxShadow: const [],
               ),
-              clipBehavior: Clip.antiAlias,
+              clipBehavior: Clip.none,
               child: Column(
                 children: [
                   _buildHeader(context),
@@ -155,7 +152,7 @@ class _LogoutPageState extends State<LogoutPage> {
                   'Smart Local Body Portal',
                   style: TextStyle(
                     color: Color(0xFFD6E6F0),
-                    fontSize: 12,
+                    fontSize: 13.5,
                     fontWeight: FontWeight.w400,
                     height: 1.2,
                   ),
@@ -185,7 +182,7 @@ class _LogoutPageState extends State<LogoutPage> {
                   'Citizen',
                   style: TextStyle(
                     color: Colors.white,
-                    fontSize: 11.5,
+                    fontSize: 13,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -203,15 +200,9 @@ class _LogoutPageState extends State<LogoutPage> {
       padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
       decoration: BoxDecoration(
         color: _cardBg,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.zero,
         border: Border.all(color: _borderColor),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
+        boxShadow: const [],
       ),
       child: Column(
         children: [
@@ -245,7 +236,7 @@ class _LogoutPageState extends State<LogoutPage> {
             textAlign: TextAlign.center,
             style: TextStyle(
               color: _textSecondary,
-              fontSize: 12.5,
+              fontSize: 13.5,
               height: 1.45,
             ),
           ),
@@ -271,7 +262,7 @@ class _LogoutPageState extends State<LogoutPage> {
                     _initials,
                     style: const TextStyle(
                       color: Colors.white,
-                      fontSize: 12.5,
+                      fontSize: 13.5,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -285,7 +276,7 @@ class _LogoutPageState extends State<LogoutPage> {
                         _displayName,
                         style: const TextStyle(
                           color: _textPrimary,
-                          fontSize: 13,
+                          fontSize: 14,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -294,7 +285,7 @@ class _LogoutPageState extends State<LogoutPage> {
                         _displayMeta,
                         style: const TextStyle(
                           color: _textSecondary,
-                          fontSize: 11.5,
+                          fontSize: 13,
                         ),
                       ),
                     ],
@@ -341,7 +332,7 @@ class _LogoutPageState extends State<LogoutPage> {
                       'Also sign out from all other trusted devices',
                       style: TextStyle(
                         color: Color(0xFF4B5563),
-                        fontSize: 12,
+                        fontSize: 13.5,
                       ),
                     ),
                   ),
@@ -359,7 +350,7 @@ class _LogoutPageState extends State<LogoutPage> {
               label: Text(
                 _isLoggingOut ? 'Logging out...' : 'Log out now',
                 style: const TextStyle(
-                  fontSize: 13.5,
+                  fontSize: 14.5,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -392,7 +383,7 @@ class _LogoutPageState extends State<LogoutPage> {
               child: const Text(
                 'Stay signed in',
                 style: TextStyle(
-                  fontSize: 13.5,
+                  fontSize: 14.5,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -409,17 +400,11 @@ class _LogoutPageState extends State<LogoutPage> {
       padding: const EdgeInsets.fromLTRB(20, 24, 20, 22),
       decoration: BoxDecoration(
         color: _cardBg,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.zero,
         border: Border.all(
           color: _isLoggedOut ? _deepTeal.withValues(alpha: 0.45) : _borderColor,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
+        boxShadow: const [],
       ),
       child: Column(
         children: [
@@ -455,7 +440,7 @@ class _LogoutPageState extends State<LogoutPage> {
             textAlign: TextAlign.center,
             style: const TextStyle(
               color: _textSecondary,
-              fontSize: 12.5,
+              fontSize: 13.5,
               height: 1.45,
             ),
           ),
@@ -476,7 +461,7 @@ class _LogoutPageState extends State<LogoutPage> {
               child: const Text(
                 'Sign back in',
                 style: TextStyle(
-                  fontSize: 13.5,
+                  fontSize: 14.5,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -501,7 +486,7 @@ class _LogoutPageState extends State<LogoutPage> {
           'Encrypted citizen session \u2022 Two-factor ready',
           style: TextStyle(
             color: _textSecondary,
-            fontSize: 11.5,
+            fontSize: 13,
           ),
         ),
       ],

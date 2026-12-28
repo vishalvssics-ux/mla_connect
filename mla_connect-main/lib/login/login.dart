@@ -179,7 +179,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             const Text(
                               'Example: +91 98201 44120 or ananya@ward12.in',
                               style: TextStyle(
-                                fontSize: 11,
+                                fontSize: 13,
                                 color: Colors.grey,
                               ),
                             ),
@@ -199,7 +199,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                     'Forgot password?',
                                     style: TextStyle(
                                       color: navy,
-                                      fontSize: 12,
+                                      fontSize: 13.5,
                                     ),
                                   ),
                                 ),
@@ -306,7 +306,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           const Text(
                             'We will send a 6-digit verification code via SMS',
                             style: TextStyle(
-                              fontSize: 11,
+                              fontSize: 13,
                               color: Colors.grey,
                             ),
                           ),
@@ -455,7 +455,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         const Text(
                           'Used for 6-digit OTP verification and grievance alerts',
                           style: TextStyle(
-                            fontSize: 11,
+                            fontSize: 13,
                             color: Colors.grey,
                           ),
                         ),
@@ -546,7 +546,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         const Text(
                           'Include a letter and a number for stronger security',
                           style: TextStyle(
-                            fontSize: 11,
+                            fontSize: 13,
                             color: Colors.grey,
                           ),
                         ),
@@ -572,7 +572,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 padding: EdgeInsets.only(top: 12),
                                 child: Text(
                                   'I agree to the NagarSeva Citizen Terms and Municipal Privacy Policy.',
-                                  style: TextStyle(fontSize: 12),
+                                  style: TextStyle(fontSize: 13.5),
                                 ),
                               ),
                             ),
@@ -714,7 +714,7 @@ class AppHeader extends StatelessWidget {
                       'Smart Local Body Portal',
                       style: TextStyle(
                         color: Color(0xFFB7D6E9),
-                        fontSize: 11,
+                        fontSize: 13,
                       ),
                     ),
                   ],
@@ -742,7 +742,7 @@ class AppHeader extends StatelessWidget {
                       'Citizen',
                       style: TextStyle(
                         color: Colors.white,
-                        fontSize: 11,
+                        fontSize: 13,
                       ),
                     ),
                   ],
@@ -769,7 +769,7 @@ class AppHeader extends StatelessWidget {
             subtitle,
             style: const TextStyle(
               color: Color(0xFFB7D6E9),
-              fontSize: 12,
+              fontSize: 13.5,
               height: 1.6,
             ),
           ),
@@ -805,7 +805,7 @@ class CustomField extends StatelessWidget {
       decoration: InputDecoration(
         hintText: hint,
         hintStyle: const TextStyle(
-          fontSize: 12,
+          fontSize: 13.5,
           color: Colors.black54,
         ),
         prefixIcon: Icon(icon, size: 19),
@@ -849,7 +849,7 @@ class FieldLabel extends StatelessWidget {
       child: Text(
         text,
         style: const TextStyle(
-          fontSize: 12,
+          fontSize: 13.5,
           fontWeight: FontWeight.bold,
           color: Colors.black87,
         ),
@@ -889,7 +889,7 @@ class PrimaryButton extends StatelessWidget {
           text,
           style: const TextStyle(
             fontWeight: FontWeight.bold,
-            fontSize: 13,
+            fontSize: 14,
           ),
         ),
       ),
@@ -917,7 +917,7 @@ class FooterText extends StatelessWidget {
           'Encrypted citizen session • Two-factor ready',
           style: TextStyle(
             color: Colors.grey,
-            fontSize: 10,
+            fontSize: 12,
           ),
         ),
       ],

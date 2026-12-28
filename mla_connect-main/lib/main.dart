@@ -1,10 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:mla_connect_/email%20verification/verify_contact_screen.dart';
 import 'package:mla_connect_/forgot%20password/forget_password.dart';
 import 'package:mla_connect_/navigation/main_shell.dart';
+import 'package:mla_connect_/providers/auth_provider.dart';
+import 'package:mla_connect_/providers/complaint_provider.dart';
+import 'package:mla_connect_/providers/dashboard_provider.dart';
+import 'package:mla_connect_/providers/event_provider.dart';
+import 'package:mla_connect_/providers/mla_provider.dart';
+import 'package:mla_connect_/providers/notification_provider.dart';
+import 'package:mla_connect_/providers/scheme_provider.dart';
 import 'package:mla_connect_/services/api_client.dart';
-import 'package:mla_connect_/services/api_service.dart';
 import 'package:mla_connect_/splash%20screen/splash_screen.dart';
+import 'package:provider/provider.dart';
 
 
 Future<void> main() async {
@@ -20,11 +28,30 @@ class NagarSevaApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // MaterialApp provides MaterialLocalizations automatically.
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'NagarSeva',
-      home: const SplashScreen(),
+    final baseTheme = ThemeData(
+      useMaterial3: true,
+      colorSchemeSeed: navy,
+    );
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => AuthProvider()),
+        ChangeNotifierProvider(create: (_) => DashboardProvider()),
+        ChangeNotifierProvider(create: (_) => ComplaintProvider()),
+        ChangeNotifierProvider(create: (_) => SchemeProvider()),
+        ChangeNotifierProvider(create: (_) => EventProvider()),
+        ChangeNotifierProvider(create: (_) => MlaProvider()),
+        ChangeNotifierProvider(create: (_) => NotificationProvider()),
+      ],
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        title: 'NagarSeva',
+        theme: baseTheme.copyWith(
+          textTheme: GoogleFonts.poppinsTextTheme(baseTheme.textTheme),
+          primaryTextTheme:
+              GoogleFonts.poppinsTextTheme(baseTheme.primaryTextTheme),
+        ),
+        home: const SplashScreen(),
+      ),
     );
   }
 }
@@ -89,14 +116,14 @@ class _LoginScreenState extends State<LoginScreen> {
     }
 
     setState(() => isLoading = true);
-    try {
-      await ApiService.login(identifier: identifier, password: password);
-      if (!mounted) return;
+    final auth = context.read<AuthProvider>();
+    final ok = await auth.login(identifier: identifier, password: password);
+    if (!mounted) return;
+    setState(() => isLoading = false);
+    if (ok) {
       _goToMainShell();
-    } on ApiException catch (e) {
-      showMessage(e.message);
-    } finally {
-      if (mounted) setState(() => isLoading = false);
+    } else {
+      showMessage(auth.errorMessage ?? 'Sign in failed');
     }
   }
 
@@ -108,13 +135,15 @@ class _LoginScreenState extends State<LoginScreen> {
     }
 
     setState(() => isLoading = true);
-    try {
-      final res = await ApiService.sendOtp(
-        contact: mobile,
-        channel: 'sms',
-        purpose: 'login',
-      );
-      if (!mounted) return;
+    final auth = context.read<AuthProvider>();
+    final res = await auth.sendOtp(
+      contact: mobile,
+      channel: 'sms',
+      purpose: 'login',
+    );
+    if (!mounted) return;
+    setState(() => isLoading = false);
+    if (res != null) {
       final devOtp = res['devOtp'];
       showMessage(
         devOtp != null
@@ -132,29 +161,30 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ),
       );
-    } on ApiException catch (e) {
-      showMessage(e.message);
-    } finally {
-      if (mounted) setState(() => isLoading = false);
+    } else {
+      showMessage(auth.errorMessage ?? 'Unable to send OTP');
     }
   }
 
   Future<void> _handlePasskeySignIn() async {
     final identifier = emailController.text.trim().isNotEmpty
         ? emailController.text.trim()
-        : (mobileController.text.trim().isNotEmpty
-            ? mobileController.text.trim()
-            : 'ananya@ward12.in');
+        : mobileController.text.trim();
+
+    if (identifier.isEmpty) {
+      showMessage('Please enter your mobile number or email for passkey sign-in');
+      return;
+    }
 
     setState(() => isLoading = true);
-    try {
-      await ApiService.verifyPasskey(identifier: identifier);
-      if (!mounted) return;
+    final auth = context.read<AuthProvider>();
+    final ok = await auth.verifyPasskey(identifier: identifier);
+    if (!mounted) return;
+    setState(() => isLoading = false);
+    if (ok) {
       _goToMainShell();
-    } on ApiException catch (e) {
-      showMessage(e.message);
-    } finally {
-      if (mounted) setState(() => isLoading = false);
+    } else {
+      showMessage(auth.errorMessage ?? 'Passkey verification failed');
     }
   }
 
@@ -239,7 +269,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             const Text(
                               'Example: +91 98201 44120 or ananya@ward12.in',
                               style:
-                                  TextStyle(fontSize: 11, color: Colors.grey),
+                                  TextStyle(fontSize: 13, color: Colors.grey),
                             ),
                             const SizedBox(height: 20),
                             Row(
@@ -253,7 +283,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                   child: const Text(
                                     'Forgot password?',
                                     style:
-                                        TextStyle(color: navy, fontSize: 12),
+                                        TextStyle(color: navy, fontSize: 13.5),
                                   ),
                                 ),
                               ],
@@ -291,7 +321,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             const Text(
                               'We will send a 6-digit verification code via SMS',
                               style:
-                                  TextStyle(fontSize: 11, color: Colors.grey),
+                                  TextStyle(fontSize: 13, color: Colors.grey),
                             ),
                             const SizedBox(height: 18),
                             PrimaryButton(
@@ -440,16 +470,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
     }
 
     setState(() => isSubmitting = true);
-    try {
-      await ApiService.register(
-        fullName: nameController.text.trim(),
-        mobile: mobileController.text.trim(),
-        email: emailController.text.trim(),
-        ward: selectedWard!,
-        password: passwordController.text,
-        acceptedTerms: agree,
-      );
-      if (!mounted) return;
+    final auth = context.read<AuthProvider>();
+    final ok = await auth.register(
+      fullName: nameController.text.trim(),
+      mobile: mobileController.text.trim(),
+      email: emailController.text.trim(),
+      ward: selectedWard!,
+      password: passwordController.text,
+      acceptedTerms: agree,
+    );
+    if (!mounted) return;
+    setState(() => isSubmitting = false);
+    if (ok) {
       showMessage('Registration submitted successfully');
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute(
@@ -458,10 +490,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
         ),
         (route) => false,
       );
-    } on ApiException catch (e) {
-      showMessage(e.message);
-    } finally {
-      if (mounted) setState(() => isSubmitting = false);
+    } else {
+      showMessage(auth.errorMessage ?? 'Registration failed');
     }
   }
 
@@ -509,7 +539,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           const SizedBox(height: 8),
                           const Text(
                             'Used for 6-digit OTP verification and grievance alerts',
-                            style: TextStyle(fontSize: 11, color: Colors.grey),
+                            style: TextStyle(fontSize: 13, color: Colors.grey),
                           ),
                           const SizedBox(height: 20),
                           const FieldLabel('Email address'),
@@ -580,7 +610,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           const SizedBox(height: 8),
                           const Text(
                             'Include a letter and a number for stronger security',
-                            style: TextStyle(fontSize: 11, color: Colors.grey),
+                            style: TextStyle(fontSize: 13, color: Colors.grey),
                           ),
                           const SizedBox(height: 20),
 
@@ -599,7 +629,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                   padding: EdgeInsets.only(top: 12),
                                   child: Text(
                                     'I agree to the NagarSeva Citizen Terms and Municipal Privacy Policy.',
-                                    style: TextStyle(fontSize: 12),
+                                    style: TextStyle(fontSize: 13.5),
                                   ),
                                 ),
                               ),
@@ -719,7 +749,7 @@ class AppHeader extends StatelessWidget {
                       'Smart Local Body Portal',
                       style: TextStyle(
                         color: Color(0xFFB7D6E9),
-                        fontSize: 11,
+                        fontSize: 13,
                       ),
                     ),
                   ],
@@ -739,7 +769,7 @@ class AppHeader extends StatelessWidget {
                     SizedBox(width: 5),
                     Text(
                       'Citizen',
-                      style: TextStyle(color: Colors.white, fontSize: 11),
+                      style: TextStyle(color: Colors.white, fontSize: 13),
                     ),
                   ],
                 ),
@@ -761,7 +791,7 @@ class AppHeader extends StatelessWidget {
             subtitle,
             style: const TextStyle(
               color: Color(0xFFB7D6E9),
-              fontSize: 12,
+              fontSize: 13.5,
               height: 1.6,
             ),
           ),
@@ -799,7 +829,7 @@ class CustomField extends StatelessWidget {
       keyboardType: keyboardType,
       decoration: InputDecoration(
         hintText: hint,
-        hintStyle: const TextStyle(fontSize: 12, color: Colors.black54),
+        hintStyle: const TextStyle(fontSize: 13.5, color: Colors.black54),
         prefixIcon: Icon(icon, size: 19),
         suffixIcon: suffix,
         filled: true,
@@ -836,7 +866,7 @@ class FieldLabel extends StatelessWidget {
       child: Text(
         text,
         style: const TextStyle(
-          fontSize: 12,
+          fontSize: 13.5,
           fontWeight: FontWeight.bold,
           color: Colors.black87,
         ),
@@ -874,7 +904,7 @@ class PrimaryButton extends StatelessWidget {
         ),
         child: Text(
           text,
-          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
         ),
       ),
     );
@@ -895,7 +925,7 @@ class FooterText extends StatelessWidget {
         SizedBox(width: 5),
         Text(
           'Encrypted citizen session • Two-factor ready',
-          style: TextStyle(color: Colors.grey, fontSize: 10),
+          style: TextStyle(color: Colors.grey, fontSize: 12),
         ),
       ],
     );

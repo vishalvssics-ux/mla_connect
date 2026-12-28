@@ -2,8 +2,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mla_connect_/navigation/main_shell.dart';
-import 'package:mla_connect_/services/api_client.dart';
-import 'package:mla_connect_/services/api_service.dart';
+import 'package:mla_connect_/providers/auth_provider.dart';
+import 'package:provider/provider.dart';
 
 enum VerificationChannel { sms, email }
 
@@ -133,13 +133,14 @@ class _VerifyContactScreenState extends State<VerifyContactScreen> {
       await widget.onResend!(_channel);
       return;
     }
-    try {
-      final res = await ApiService.sendOtp(
-        contact: _activeContact,
-        channel: _channel.name,
-        purpose: widget.purpose,
-      );
-      if (!mounted) return;
+    final auth = context.read<AuthProvider>();
+    final res = await auth.sendOtp(
+      contact: _activeContact,
+      channel: _channel.name,
+      purpose: widget.purpose,
+    );
+    if (!mounted) return;
+    if (res != null) {
       final devOtp = res['devOtp'];
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -150,12 +151,10 @@ class _VerifyContactScreenState extends State<VerifyContactScreen> {
           ),
         ),
       );
-    } on ApiException catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message)),
-        );
-      }
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(auth.errorMessage ?? 'Unable to send OTP')),
+      );
     }
   }
 
@@ -189,14 +188,15 @@ class _VerifyContactScreenState extends State<VerifyContactScreen> {
                   );
                   return;
                 }
-                try {
-                  await ApiService.resetPassword(
-                    contact: _activeContact,
-                    channel: _channel.name,
-                    code: code,
-                    newPassword: newPass,
-                  );
-                  if (!mounted) return;
+                final auth = context.read<AuthProvider>();
+                final ok = await auth.resetPassword(
+                  contact: _activeContact,
+                  channel: _channel.name,
+                  code: code,
+                  newPassword: newPass,
+                );
+                if (!mounted) return;
+                if (ok) {
                   Navigator.pop(dialogContext);
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
@@ -205,10 +205,13 @@ class _VerifyContactScreenState extends State<VerifyContactScreen> {
                   );
                   Navigator.pop(context);
                   Navigator.maybePop(context);
-                } on ApiException catch (e) {
-                  if (!mounted) return;
+                } else {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(e.message)),
+                    SnackBar(
+                      content: Text(
+                        auth.errorMessage ?? 'Failed to reset password',
+                      ),
+                    ),
                   );
                 }
               },
@@ -233,31 +236,32 @@ class _VerifyContactScreenState extends State<VerifyContactScreen> {
         return;
       }
 
-      await ApiService.verifyOtp(
+      final auth = context.read<AuthProvider>();
+      final ok = await auth.verifyOtp(
         contact: _activeContact,
         code: _code,
         channel: _channel.name,
         purpose: widget.purpose,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Verification successful')),
-      );
-      if (widget.purpose == 'login') {
-        Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(
-            settings: const RouteSettings(name: MainShell.routeName),
-            builder: (_) => const MainShell(),
-          ),
-          (route) => false,
-        );
-      } else {
-        Navigator.maybePop(context);
-      }
-    } on ApiException catch (e) {
-      if (mounted) {
+      if (ok) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message)),
+          const SnackBar(content: Text('Verification successful')),
+        );
+        if (widget.purpose == 'login') {
+          Navigator.of(context).pushAndRemoveUntil(
+            MaterialPageRoute(
+              settings: const RouteSettings(name: MainShell.routeName),
+              builder: (_) => const MainShell(),
+            ),
+            (route) => false,
+          );
+        } else {
+          Navigator.maybePop(context);
+        }
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(auth.errorMessage ?? 'Verification failed')),
         );
       }
     } finally {
@@ -345,7 +349,7 @@ class _VerifyContactScreenState extends State<VerifyContactScreen> {
                                 'Smart Local Body Portal',
                                 style: TextStyle(
                                   color: Color(0xFFCBD5E1),
-                                  fontSize: 12,
+                                  fontSize: 13.5,
                                 ),
                               ),
                             ],
@@ -367,7 +371,7 @@ class _VerifyContactScreenState extends State<VerifyContactScreen> {
                                 'Citizen',
                                 style: TextStyle(
                                   color: Colors.white,
-                                  fontSize: 12,
+                                  fontSize: 13.5,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
@@ -470,7 +474,7 @@ class _VerifyContactScreenState extends State<VerifyContactScreen> {
                                     contactLabel,
                                     style: const TextStyle(
                                       color: _textMuted,
-                                      fontSize: 12.5,
+                                      fontSize: 13.5,
                                     ),
                                   ),
                                   const SizedBox(height: 4),
@@ -510,7 +514,7 @@ class _VerifyContactScreenState extends State<VerifyContactScreen> {
                         '6-digit verification code',
                         style: TextStyle(
                           color: _textDark,
-                          fontSize: 13.5,
+                          fontSize: 14.5,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -592,7 +596,7 @@ class _VerifyContactScreenState extends State<VerifyContactScreen> {
                                 : 'You can request a new code now',
                             style: const TextStyle(
                               color: _textMuted,
-                              fontSize: 13,
+                              fontSize: 14,
                             ),
                           ),
                           GestureDetector(
@@ -603,7 +607,7 @@ class _VerifyContactScreenState extends State<VerifyContactScreen> {
                                 color: _secondsRemaining == 0
                                     ? _navyPrimary
                                     : _navyPrimary.withOpacity(0.45),
-                                fontSize: 13.5,
+                                fontSize: 14.5,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
@@ -654,7 +658,7 @@ class _VerifyContactScreenState extends State<VerifyContactScreen> {
               // Secondary Account Option
               const Text(
                 'Need to use a different account?',
-                style: TextStyle(color: _textMuted, fontSize: 13.5),
+                style: TextStyle(color: _textMuted, fontSize: 14.5),
               ),
               const SizedBox(height: 10),
               Padding(
@@ -690,7 +694,7 @@ class _VerifyContactScreenState extends State<VerifyContactScreen> {
                   SizedBox(width: 6),
                   Text(
                     'Encrypted citizen session • Two-factor ready',
-                    style: TextStyle(color: _textMuted, fontSize: 12.5),
+                    style: TextStyle(color: _textMuted, fontSize: 13.5),
                   ),
                 ],
               ),
@@ -748,7 +752,7 @@ class _ChannelTabButton extends StatelessWidget {
             Text(
               label,
               style: TextStyle(
-                fontSize: 13.5,
+                fontSize: 14.5,
                 fontWeight: FontWeight.w700,
                 color: selected ? const Color(0xFF004A70) : const Color(0xFF334155),
               ),

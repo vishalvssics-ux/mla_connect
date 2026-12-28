@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:mla_connect_/navigation/main_shell.dart';
+import 'package:mla_connect_/providers/scheme_provider.dart';
 import 'package:mla_connect_/schemes&scholarship/schems_scholarship.dart';
-import 'package:mla_connect_/services/api_service.dart';
+import 'package:provider/provider.dart';
 
 
 
@@ -58,43 +59,12 @@ class _ScholarshipsPageState extends State<ScholarshipsPage> {
   ScholarshipCategory _selectedCategory = ScholarshipCategory.all;
   String _searchQuery = '';
 
-  List<ScholarshipGrant> _scholarships = [
-    const ScholarshipGrant(
-      id: 'grant-1',
-      badgeLabel: 'College',
-      amountText: '\u20B925,000 / yr',
-      title: 'Youth Merit Scholarship',
-      description:
-          'For undergraduate students in Ward 12 with 80%+ marks in Class 12 board exams.',
-      deadlineText: 'Deadline: Dec 31',
-      category: ScholarshipCategory.college,
-    ),
-    const ScholarshipGrant(
-      id: 'grant-2',
-      badgeLabel: 'School',
-      amountText: '\u20B912,000 / yr',
-      title: 'Municipal Girls Education Grant',
-      description:
-          'Annual tuition and textbook allowance for Classes 9\u201312 in municipal or aided schools.',
-      deadlineText: 'Deadline: Jan 15',
-      category: ScholarshipCategory.school,
-    ),
-    const ScholarshipGrant(
-      id: 'grant-3',
-      badgeLabel: 'Skill & ITI',
-      amountText: '\u20B91,500 / mo',
-      title: 'Digital Skill & ITI Stipend',
-      description:
-          'Monthly training stipend for youth enrolled in certified vocational and IT programs.',
-      deadlineText: 'Deadline: Jan 20',
-      category: ScholarshipCategory.skillIti,
-    ),
-  ];
-
   @override
   void initState() {
     super.initState();
-    _loadScholarships();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<SchemeProvider>().fetchScholarships();
+    });
   }
 
   ScholarshipCategory _mapCategory(String cat) {
@@ -110,28 +80,21 @@ class _ScholarshipsPageState extends State<ScholarshipsPage> {
     }
   }
 
-  Future<void> _loadScholarships() async {
-    try {
-      final res = await ApiService.getScholarships();
-      final list = (res['schemes'] as List<dynamic>?) ?? [];
-      if (!mounted || list.isEmpty) return;
-      setState(() {
-        _scholarships = list.map((raw) {
-          final s = raw as Map<String, dynamic>;
-          return ScholarshipGrant(
-            id: (s['_id'] ?? '').toString(),
-            badgeLabel: (s['badgeLabel'] ?? s['category'] ?? 'Scholarship').toString(),
-            amountText: (s['benefitAmount'] ?? '').toString(),
-            title: (s['title'] ?? '').toString(),
-            description: (s['description'] ?? '').toString(),
-            deadlineText: (s['deadline'] ?? s['applicationWindow'] ?? '').toString(),
-            category: _mapCategory((s['category'] ?? '').toString()),
-          );
-        }).toList();
-      });
-    } catch (_) {
-      // Fallback to local list
-    }
+  List<ScholarshipGrant> get _scholarships {
+    final list = context.watch<SchemeProvider>().scholarships;
+    return list.map((s) {
+      return ScholarshipGrant(
+        id: (s['_id'] ?? '').toString(),
+        badgeLabel:
+            (s['badgeLabel'] ?? s['category'] ?? 'Scholarship').toString(),
+        amountText: (s['benefitAmount'] ?? '').toString(),
+        title: (s['title'] ?? '').toString(),
+        description: (s['description'] ?? '').toString(),
+        deadlineText:
+            (s['deadline'] ?? s['applicationWindow'] ?? '').toString(),
+        category: _mapCategory((s['category'] ?? '').toString()),
+      );
+    }).toList();
   }
 
   @override
@@ -160,25 +123,19 @@ class _ScholarshipsPageState extends State<ScholarshipsPage> {
     final visibleGrants = _filteredScholarships;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF1C1E22),
+      backgroundColor: const Color(0xFFF6F7FA),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
+            constraints: const BoxConstraints(maxWidth: double.infinity),
             child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              margin: EdgeInsets.zero,
               decoration: BoxDecoration(
                 color: _pageBg,
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.35),
-                    blurRadius: 24,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
+                borderRadius: BorderRadius.zero,
+                boxShadow: const [],
               ),
-              clipBehavior: Clip.antiAlias,
+              clipBehavior: Clip.none,
               child: Column(
                 children: [
                   Expanded(
@@ -210,7 +167,7 @@ class _ScholarshipsPageState extends State<ScholarshipsPage> {
                                       textAlign: TextAlign.center,
                                       style: TextStyle(
                                         color: _textSecondary,
-                                        fontSize: 13,
+                                        fontSize: 14,
                                       ),
                                     ),
                                   )
@@ -301,7 +258,7 @@ class _ScholarshipsPageState extends State<ScholarshipsPage> {
                       'Ward 12 \u2022 Education Grants',
                       style: TextStyle(
                         color: Color(0xFFC7DFEE),
-                        fontSize: 11.5,
+                        fontSize: 13,
                         height: 1.2,
                       ),
                     ),
@@ -331,7 +288,7 @@ class _ScholarshipsPageState extends State<ScholarshipsPage> {
                       '${_scholarships.length} Open',
                       style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 11,
+                        fontSize: 13,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -355,7 +312,7 @@ class _ScholarshipsPageState extends State<ScholarshipsPage> {
             'Municipal merit awards, tuition grants, and skill stipends for students.',
             style: TextStyle(
               color: Color(0xFFCDE1EE),
-              fontSize: 12.5,
+              fontSize: 13.5,
               height: 1.4,
             ),
           ),
@@ -374,10 +331,10 @@ class _ScholarshipsPageState extends State<ScholarshipsPage> {
       child: TextField(
         controller: _searchController,
         onChanged: (value) => setState(() => _searchQuery = value),
-        style: const TextStyle(color: _textPrimary, fontSize: 13),
+        style: const TextStyle(color: _textPrimary, fontSize: 14),
         decoration: InputDecoration(
           hintText: 'Search scholarships or grants',
-          hintStyle: const TextStyle(color: _textSecondary, fontSize: 12.5),
+          hintStyle: const TextStyle(color: _textSecondary, fontSize: 13.5),
           prefixIcon: const Icon(
             Icons.search_rounded,
             color: _textSecondary,
@@ -433,7 +390,7 @@ class _ScholarshipsPageState extends State<ScholarshipsPage> {
                   category.label,
                   style: TextStyle(
                     color: isSelected ? Colors.white : const Color(0xFF4B5563),
-                    fontSize: 11.5,
+                    fontSize: 13,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -483,7 +440,7 @@ class _ScholarshipsPageState extends State<ScholarshipsPage> {
                       grant.badgeLabel,
                       style: const TextStyle(
                         color: _badgeTextPurple,
-                        fontSize: 11,
+                        fontSize: 13,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -493,7 +450,7 @@ class _ScholarshipsPageState extends State<ScholarshipsPage> {
                     style: const TextStyle(
                       fontFamily: 'monospace',
                       color: _deepTeal,
-                      fontSize: 12,
+                      fontSize: 13.5,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -513,7 +470,7 @@ class _ScholarshipsPageState extends State<ScholarshipsPage> {
                 grant.description,
                 style: const TextStyle(
                   color: Color(0xFF4B5563),
-                  fontSize: 12,
+                  fontSize: 13.5,
                   height: 1.42,
                 ),
               ),
@@ -526,7 +483,7 @@ class _ScholarshipsPageState extends State<ScholarshipsPage> {
                       grant.deadlineText,
                       style: const TextStyle(
                         color: _textSecondary,
-                        fontSize: 11.5,
+                        fontSize: 13,
                       ),
                     ),
                   ),
@@ -537,7 +494,7 @@ class _ScholarshipsPageState extends State<ScholarshipsPage> {
                         'Apply now',
                         style: TextStyle(
                           color: _deepTeal,
-                          fontSize: 12,
+                          fontSize: 13.5,
                           fontWeight: FontWeight.w600,
                         ),
                       ),

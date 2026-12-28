@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mla_connect_/email%20verification/verify_contact_screen.dart';
-import 'package:mla_connect_/services/api_client.dart';
-import 'package:mla_connect_/services/api_service.dart';
+import 'package:mla_connect_/providers/auth_provider.dart';
+import 'package:provider/provider.dart';
 
 
 class ForgotPasswordScreen extends StatefulWidget {
@@ -16,10 +16,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   int _selectedMethod = 0;
   bool _isSending = false;
 
-  final TextEditingController _phoneController =
-      TextEditingController(text: '+91 98201 44120');
-  final TextEditingController _emailController =
-      TextEditingController(text: 'ananya@ward12.in');
+  final TextEditingController _phoneController = TextEditingController();
+  final TextEditingController _emailController = TextEditingController();
 
   Future<void> _sendResetOtp({required bool viaEmail}) async {
     final contact = viaEmail
@@ -39,13 +37,15 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     }
 
     setState(() => _isSending = true);
-    try {
-      final res = await ApiService.sendOtp(
-        contact: contact,
-        channel: viaEmail ? 'email' : 'sms',
-        purpose: 'password_reset',
-      );
-      if (!mounted) return;
+    final auth = context.read<AuthProvider>();
+    final res = await auth.sendOtp(
+      contact: contact,
+      channel: viaEmail ? 'email' : 'sms',
+      purpose: 'password_reset',
+    );
+    if (!mounted) return;
+    setState(() => _isSending = false);
+    if (res != null) {
       final devOtp = res['devOtp'];
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -70,13 +70,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           ),
         ),
       );
-    } on ApiException catch (e) {
-      if (!mounted) return;
+    } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message)),
+        SnackBar(content: Text(auth.errorMessage ?? 'Unable to send OTP')),
       );
-    } finally {
-      if (mounted) setState(() => _isSending = false);
     }
   }
 
@@ -136,7 +133,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                         const SizedBox(height: 6),
                         const Text(
                           'We will send a 6-digit reset code to this number',
-                          style: TextStyle(fontSize: 12, color: textMuted),
+                          style: TextStyle(fontSize: 13.5, color: textMuted),
                         ),
                         const SizedBox(height: 16),
                         _buildPrimaryButton(
@@ -159,7 +156,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                         const SizedBox(height: 6),
                         const Text(
                           'We will send a secure password reset link',
-                          style: TextStyle(fontSize: 12, color: textMuted),
+                          style: TextStyle(fontSize: 13.5, color: textMuted),
                         ),
                         const SizedBox(height: 16),
                         _buildPrimaryButton(
@@ -192,7 +189,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                                 child: Text(
                                   'For your security, reset codes and links expire after 15 minutes and can only be used once.',
                                   style: TextStyle(
-                                    fontSize: 12.5,
+                                    fontSize: 13.5,
                                     color: textDark.withOpacity(0.85),
                                     height: 1.4,
                                   ),
@@ -254,7 +251,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                       Text(
                         'Encrypted citizen session • Two-factor ready',
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: 13.5,
                           color: textMuted,
                         ),
                       ),
@@ -319,7 +316,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                     'Smart Local Body Portal',
                     style: TextStyle(
                       color: Colors.white70,
-                      fontSize: 12,
+                      fontSize: 13.5,
                     ),
                   ),
                 ],
@@ -344,7 +341,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                       'Citizen',
                       style: TextStyle(
                         color: Colors.white,
-                        fontSize: 12,
+                        fontSize: 13.5,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -459,7 +456,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     return Text(
       text,
       style: const TextStyle(
-        fontSize: 13.5,
+        fontSize: 14.5,
         fontWeight: FontWeight.w700,
         color: textDark,
       ),

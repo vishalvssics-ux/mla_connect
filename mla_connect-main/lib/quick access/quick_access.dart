@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:mla_connect_/providers/auth_provider.dart';
+import 'package:mla_connect_/providers/dashboard_provider.dart';
+import 'package:mla_connect_/providers/notification_provider.dart';
+import 'package:provider/provider.dart';
 import 'package:mla_connect_/emergency%20contact/emergency_contact.dart';
 import 'package:mla_connect_/event%20&%20date/event_date.dart';
 import 'package:mla_connect_/important%20message/important_message.dart';
@@ -47,25 +51,19 @@ class _QuickAccessMenuPageState extends State<QuickAccessMenuPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF1C1E22),
+      backgroundColor: const Color(0xFFF6F7FA),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
+            constraints: const BoxConstraints(maxWidth: double.infinity),
             child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              margin: EdgeInsets.zero,
               decoration: BoxDecoration(
                 color: _pageBg,
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.35),
-                    blurRadius: 24,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
+                borderRadius: BorderRadius.zero,
+                boxShadow: const [],
               ),
-              clipBehavior: Clip.antiAlias,
+              clipBehavior: Clip.none,
               child: Column(
                 children: [
                   Expanded(
@@ -167,7 +165,7 @@ class _QuickAccessMenuPageState extends State<QuickAccessMenuPage> {
                       'Ward 12 \u2022 Shivaji Nagar',
                       style: TextStyle(
                         color: Color(0xFFC7DFEE),
-                        fontSize: 11.5,
+                        fontSize: 13,
                         height: 1.2,
                       ),
                     ),
@@ -206,7 +204,7 @@ class _QuickAccessMenuPageState extends State<QuickAccessMenuPage> {
             'Jump directly to civic services, emergency helplines, and account settings.',
             style: TextStyle(
               color: Color(0xFFCDE1EE),
-              fontSize: 12.5,
+              fontSize: 13.5,
               height: 1.4,
             ),
           ),
@@ -390,7 +388,7 @@ class _QuickAccessMenuPageState extends State<QuickAccessMenuPage> {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: titleColor,
-                      fontSize: 13.5,
+                      fontSize: 14.5,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -401,7 +399,7 @@ class _QuickAccessMenuPageState extends State<QuickAccessMenuPage> {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: subtitleColor,
-                      fontSize: 11.5,
+                      fontSize: 13,
                     ),
                   ),
                 ],
@@ -414,9 +412,11 @@ class _QuickAccessMenuPageState extends State<QuickAccessMenuPage> {
   }
 
   Widget _buildAccountAlertsCard(BuildContext context) {
-    final user = ApiClient.instance.currentUser;
-    final userName = (user?['fullName'] ?? 'Ananya Deshmukh').toString();
-    final userWard = (user?['ward'] ?? 'Ward 12').toString();
+    final auth = context.watch<AuthProvider>();
+    final dashboard = context.watch<DashboardProvider>();
+    final userName = auth.fullName.isNotEmpty ? auth.fullName : 'Citizen';
+    final userWard = auth.ward.isNotEmpty ? auth.ward : 'Ward not set';
+    final unread = dashboard.unreadNotifications;
     final rows = [
       _AccountRowData(
         icon: Icons.person_outline_rounded,
@@ -432,7 +432,7 @@ class _QuickAccessMenuPageState extends State<QuickAccessMenuPage> {
       _AccountRowData(
         icon: Icons.notifications_none_rounded,
         title: 'Notifications',
-        subtitle: '3 unread ward alerts',
+        subtitle: '$unread unread ward alerts',
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(
@@ -505,7 +505,7 @@ class _QuickAccessMenuPageState extends State<QuickAccessMenuPage> {
                               row.title,
                               style: TextStyle(
                                 color: color,
-                                fontSize: 13,
+                                fontSize: 14,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
@@ -515,7 +515,7 @@ class _QuickAccessMenuPageState extends State<QuickAccessMenuPage> {
                                 row.subtitle!,
                                 style: const TextStyle(
                                   color: _textSecondary,
-                                  fontSize: 11.5,
+                                  fontSize: 13,
                                 ),
                               ),
                             ],

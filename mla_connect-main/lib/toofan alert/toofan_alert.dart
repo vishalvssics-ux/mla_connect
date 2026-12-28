@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:mla_connect_/services/api_client.dart';
-import 'package:mla_connect_/services/api_service.dart';
+import 'package:mla_connect_/providers/mla_provider.dart';
+import 'package:provider/provider.dart';
 
 
 
@@ -35,15 +35,9 @@ class _ToofanAlertPageState extends State<ToofanAlertPage> {
   static const Color _lavenderBadgeText = Color(0xFF5D4EA8);
   static const Color _fieldFill = Color(0xFFF4F6FA);
 
-  final TextEditingController _localityController = TextEditingController(
-    text: 'Behind Gandhi Chowk Bus Stand, Ward 12',
-  );
-  final TextEditingController _timeObservedController = TextEditingController(
-    text: '9:30 PM \u2013 11:00 PM (daily)',
-  );
-  final TextEditingController _observationController = TextEditingController(
-    text: 'Frequent late-night exchanges near the closed kiosk behind the park gate.',
-  );
+  final TextEditingController _localityController = TextEditingController();
+  final TextEditingController _timeObservedController = TextEditingController();
+  final TextEditingController _observationController = TextEditingController();
 
   ActivityType _selectedActivity = ActivityType.drugDealing;
   bool _keepAnonymous = true;
@@ -104,53 +98,53 @@ class _ToofanAlertPageState extends State<ToofanAlertPage> {
     }
 
     setState(() => _isSending = true);
-    try {
-      final res = await ApiService.submitToofanAlert(
-        activityType: _selectedActivity.label,
-        locality: locality,
-        timeObserved: timeObserved,
-        observation: observation,
-        isAnonymous: _keepAnonymous,
-        media: _attachedMedia,
-      );
-      if (!mounted) return;
+    final provider = context.read<MlaProvider>();
+    final res = await provider.submitToofanAlert(
+      activityType: _selectedActivity.label,
+      locality: locality,
+      timeObserved: timeObserved,
+      observation: observation,
+      isAnonymous: _keepAnonymous,
+      media: _attachedMedia,
+    );
+    if (!mounted) return;
+    setState(() => _isSending = false);
+    if (res != null) {
       final alertId = (res['alert'] as Map<String, dynamic>?)?['alertId'];
+      _localityController.clear();
+      _timeObservedController.clear();
+      _observationController.clear();
+      setState(() {
+        _attachedMedia = null;
+        _attachedMediaName = null;
+      });
       _showSnack(
         context,
         alertId != null
             ? '${res['message']} ($alertId)'
             : (res['message'] as String?) ?? 'Confidential alert sent',
       );
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      _showSnack(context, e.message);
-    } finally {
-      if (mounted) setState(() => _isSending = false);
+    } else {
+      _showSnack(context, provider.error ?? 'Failed to send alert');
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF1C1E22),
+      backgroundColor: const Color(0xFFF6F7FA),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
+            constraints: const BoxConstraints(maxWidth: double.infinity),
             child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              margin: EdgeInsets.zero,
               decoration: BoxDecoration(
                 color: _pageBg,
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.35),
-                    blurRadius: 24,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
+                borderRadius: BorderRadius.zero,
+                boxShadow: const [],
               ),
-              clipBehavior: Clip.antiAlias,
+              clipBehavior: Clip.none,
               child: Column(
                 children: [
                   Expanded(
@@ -242,7 +236,7 @@ class _ToofanAlertPageState extends State<ToofanAlertPage> {
                       'Ward 12 \u2022 Anti-Drug Cell',
                       style: TextStyle(
                         color: Color(0xFFC7DFEE),
-                        fontSize: 11.5,
+                        fontSize: 13,
                         height: 1.2,
                       ),
                     ),
@@ -269,7 +263,7 @@ class _ToofanAlertPageState extends State<ToofanAlertPage> {
                       'Confidential',
                       style: TextStyle(
                         color: _lavenderBadgeText,
-                        fontSize: 11,
+                        fontSize: 13,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -293,7 +287,7 @@ class _ToofanAlertPageState extends State<ToofanAlertPage> {
             'Report drug dealing or suspicious activity in your locality directly to your MLA.',
             style: TextStyle(
               color: Color(0xFFCDE1EE),
-              fontSize: 12.5,
+              fontSize: 13.5,
               height: 1.4,
             ),
           ),
@@ -331,7 +325,7 @@ class _ToofanAlertPageState extends State<ToofanAlertPage> {
                   'Your identity stays protected',
                   style: TextStyle(
                     color: _textPrimary,
-                    fontSize: 13,
+                    fontSize: 14,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -340,7 +334,7 @@ class _ToofanAlertPageState extends State<ToofanAlertPage> {
                   'Reports go directly to MLA Vikramaditya Deshpande\u2019s Anti-Drug Task Desk & Ward Police.',
                   style: TextStyle(
                     color: Color(0xFF4B5563),
-                    fontSize: 11.5,
+                    fontSize: 13,
                     height: 1.38,
                   ),
                 ),
@@ -368,7 +362,7 @@ class _ToofanAlertPageState extends State<ToofanAlertPage> {
             'Type of activity',
             style: TextStyle(
               color: _textPrimary,
-              fontSize: 12.5,
+              fontSize: 13.5,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -399,7 +393,7 @@ class _ToofanAlertPageState extends State<ToofanAlertPage> {
                     type.label,
                     style: TextStyle(
                       color: isSelected ? Colors.white : const Color(0xFF4B5563),
-                      fontSize: 11.5,
+                      fontSize: 13,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -428,7 +422,7 @@ class _ToofanAlertPageState extends State<ToofanAlertPage> {
             'Locality or exact spot',
             style: TextStyle(
               color: _textPrimary,
-              fontSize: 12,
+              fontSize: 13.5,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -442,7 +436,7 @@ class _ToofanAlertPageState extends State<ToofanAlertPage> {
             'Usual time observed',
             style: TextStyle(
               color: _textPrimary,
-              fontSize: 12,
+              fontSize: 13.5,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -456,7 +450,7 @@ class _ToofanAlertPageState extends State<ToofanAlertPage> {
             'What did you observe?',
             style: TextStyle(
               color: _textPrimary,
-              fontSize: 12,
+              fontSize: 13.5,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -472,7 +466,7 @@ class _ToofanAlertPageState extends State<ToofanAlertPage> {
               maxLines: 3,
               style: const TextStyle(
                 color: _textPrimary,
-                fontSize: 12,
+                fontSize: 13.5,
                 height: 1.4,
               ),
               decoration: const InputDecoration(
@@ -505,7 +499,7 @@ class _ToofanAlertPageState extends State<ToofanAlertPage> {
                       _attachedMediaName ?? 'Attach photo or video (optional)',
                       style: const TextStyle(
                         color: _textPrimary,
-                        fontSize: 12,
+                        fontSize: 13.5,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -555,7 +549,7 @@ class _ToofanAlertPageState extends State<ToofanAlertPage> {
                       'Keep my report anonymous (do not share my name or mobile number)',
                       style: TextStyle(
                         color: _textPrimary,
-                        fontSize: 11.5,
+                        fontSize: 13,
                         height: 1.38,
                       ),
                     ),
@@ -583,7 +577,7 @@ class _ToofanAlertPageState extends State<ToofanAlertPage> {
         controller: controller,
         style: const TextStyle(
           color: _textPrimary,
-          fontSize: 12,
+          fontSize: 13.5,
           fontWeight: FontWeight.w500,
         ),
         decoration: InputDecoration(
@@ -608,7 +602,7 @@ class _ToofanAlertPageState extends State<ToofanAlertPage> {
         label: Text(
           _isSending ? 'Sending alert...' : 'Send confidential alert to MLA',
           style: const TextStyle(
-            fontSize: 13.5,
+            fontSize: 14.5,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -635,7 +629,7 @@ class _ToofanAlertPageState extends State<ToofanAlertPage> {
         label: const Text(
           'Call Anti-Drug Helpline 1933',
           style: TextStyle(
-            fontSize: 13,
+            fontSize: 14,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -682,7 +676,7 @@ class _ToofanAlertPageState extends State<ToofanAlertPage> {
                     items[index].label,
                     style: TextStyle(
                       color: color,
-                      fontSize: 11,
+                      fontSize: 13,
                       fontWeight:
                           isSelected ? FontWeight.w600 : FontWeight.w500,
                     ),

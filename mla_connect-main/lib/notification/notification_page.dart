@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mla_connect_/navigation/main_shell.dart';
-import 'package:mla_connect_/services/api_service.dart';
+import 'package:mla_connect_/providers/notification_provider.dart';
+import 'package:provider/provider.dart';
 
 
 
@@ -57,57 +58,12 @@ class _NotificationsPageState extends State<NotificationsPage> {
 
   NotificationFilter _selectedFilter = NotificationFilter.all;
 
-  List<NotificationEntry> _notifications = [
-    NotificationEntry(
-      id: 'notif-1',
-      tag: '#GRV-4821',
-      timestamp: '2h ago',
-      title: 'Field inspection completed',
-      body:
-          'Rajesh Kulkarni identified a faulty feeder relay on MG Road; replacement scheduled tonight.',
-      icon: Icons.person_add_alt_1_outlined,
-      isComplaint: true,
-      isUnread: true,
-    ),
-    NotificationEntry(
-      id: 'notif-2',
-      tag: 'Ward 12 Notice',
-      timestamp: '4h ago',
-      title: 'Water supply maintenance',
-      body:
-          'Scheduled pressure testing Thursday, 6:00 AM \u2013 10:00 AM in Shivaji Nagar.',
-      icon: Icons.water_drop_outlined,
-      isComplaint: false,
-      isUnread: true,
-    ),
-    NotificationEntry(
-      id: 'notif-3',
-      tag: 'Event Reminder',
-      timestamp: 'Yesterday',
-      title: 'Ward 12 Jan Sunwai',
-      body:
-          'Public hearing starts Sunday, Dec 14 at 10:30 AM at Civic Hall.',
-      icon: Icons.calendar_today_outlined,
-      isComplaint: false,
-      isUnread: true,
-    ),
-    NotificationEntry(
-      id: 'notif-4',
-      tag: '#GRV-4790',
-      timestamp: 'Dec 06',
-      title: 'Complaint marked Resolved',
-      body:
-          'Sanitation Dept closed your storm drain cleaning request at Gandhi Chowk.',
-      icon: Icons.check_circle_outline,
-      isComplaint: true,
-      isUnread: false,
-    ),
-  ];
-
   @override
   void initState() {
     super.initState();
-    _loadNotifications();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<NotificationProvider>().fetchNotifications();
+    });
   }
 
   IconData _iconFor(String name) {
@@ -127,30 +83,23 @@ class _NotificationsPageState extends State<NotificationsPage> {
     }
   }
 
-  Future<void> _loadNotifications() async {
-    try {
-      final res = await ApiService.getNotifications();
-      final list = (res['notifications'] as List<dynamic>?) ?? [];
-      if (!mounted || list.isEmpty) return;
-      setState(() {
-        _notifications = list.map((raw) {
-          final n = raw as Map<String, dynamic>;
-          return NotificationEntry(
-            id: (n['_id'] ?? '').toString(),
-            tag: (n['tag'] ?? 'Ward Notice').toString(),
-            timestamp: 'Recent',
-            title: (n['title'] ?? '').toString(),
-            body: (n['body'] ?? '').toString(),
-            icon: _iconFor((n['icon'] ?? '').toString()),
-            isComplaint: n['isComplaint'] == true,
-            isUnread: n['isUnread'] == true,
-          );
-        }).toList();
-      });
-    } catch (_) {
-      // Keep fallback notifications
-    }
+  List<NotificationEntry> _mapEntries(List<Map<String, dynamic>> rawList) {
+    return rawList.map((n) {
+      return NotificationEntry(
+        id: (n['_id'] ?? '').toString(),
+        tag: (n['tag'] ?? 'Ward Notice').toString(),
+        timestamp: (n['createdAt'] ?? 'Recent').toString().split('T').first,
+        title: (n['title'] ?? '').toString(),
+        body: (n['body'] ?? '').toString(),
+        icon: _iconFor((n['icon'] ?? '').toString()),
+        isComplaint: n['isComplaint'] == true,
+        isUnread: n['isRead'] != true && n['isUnread'] != false,
+      );
+    }).toList();
   }
+
+  List<NotificationEntry> get _notifications =>
+      _mapEntries(context.watch<NotificationProvider>().notifications);
 
   int get _unreadCount =>
       _notifications.where((item) => item.isUnread).length;
@@ -167,24 +116,12 @@ class _NotificationsPageState extends State<NotificationsPage> {
   }
 
   Future<void> _markAllRead() async {
-    setState(() {
-      for (final item in _notifications) {
-        item.isUnread = false;
-      }
-    });
-    try {
-      await ApiService.markAllNotificationsRead();
-    } catch (_) {}
+    await context.read<NotificationProvider>().markAllAsRead();
   }
 
   Future<void> _markAsRead(NotificationEntry item) async {
-    if (!item.isUnread) return;
-    setState(() => item.isUnread = false);
-    if (!item.id.startsWith('notif-')) {
-      try {
-        await ApiService.markNotificationRead(item.id);
-      } catch (_) {}
-    }
+    if (!item.isUnread || item.id.isEmpty) return;
+    await context.read<NotificationProvider>().markAsRead(item.id);
   }
 
   @override
@@ -192,25 +129,19 @@ class _NotificationsPageState extends State<NotificationsPage> {
     final visibleItems = _filteredNotifications;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF1C1E22),
+      backgroundColor: const Color(0xFFF6F7FA),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
+            constraints: const BoxConstraints(maxWidth: double.infinity),
             child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              margin: EdgeInsets.zero,
               decoration: BoxDecoration(
                 color: _pageBg,
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.35),
-                    blurRadius: 24,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
+                borderRadius: BorderRadius.zero,
+                boxShadow: const [],
               ),
-              clipBehavior: Clip.antiAlias,
+              clipBehavior: Clip.none,
               child: Column(
                 children: [
                   Expanded(
@@ -240,7 +171,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                                       textAlign: TextAlign.center,
                                       style: TextStyle(
                                         color: _textSecondary,
-                                        fontSize: 13,
+                                        fontSize: 14,
                                       ),
                                     ),
                                   )
@@ -325,7 +256,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                       'Ward 12 \u2022 Activity',
                       style: TextStyle(
                         color: Color(0xFFC7DFEE),
-                        fontSize: 11.5,
+                        fontSize: 13,
                         height: 1.2,
                       ),
                     ),
@@ -355,7 +286,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                       '$_unreadCount Unread',
                       style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 11,
+                        fontSize: 13,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -379,7 +310,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
             'Real-time updates on your complaints, ward notices, and upcoming events.',
             style: TextStyle(
               color: Color(0xFFCDE1EE),
-              fontSize: 12.5,
+              fontSize: 13.5,
               height: 1.4,
             ),
           ),
@@ -422,7 +353,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                           color: isSelected
                               ? Colors.white
                               : const Color(0xFF4B5563),
-                          fontSize: 11.5,
+                          fontSize: 13,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -440,7 +371,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
             'Mark all read',
             style: TextStyle(
               color: _unreadCount > 0 ? _deepTeal : const Color(0xFF9CA3AF),
-              fontSize: 11.5,
+              fontSize: 13,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -496,7 +427,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                           item.tag,
                           style: TextStyle(
                             color: item.isUnread ? _tagAccent : _textSecondary,
-                            fontSize: 11.5,
+                            fontSize: 13,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -504,7 +435,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                           item.timestamp,
                           style: const TextStyle(
                             color: _textSecondary,
-                            fontSize: 11,
+                            fontSize: 13,
                           ),
                         ),
                       ],
@@ -514,7 +445,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                       item.title,
                       style: const TextStyle(
                         color: _textPrimary,
-                        fontSize: 13.5,
+                        fontSize: 14.5,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -523,7 +454,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                       item.body,
                       style: const TextStyle(
                         color: Color(0xFF4B5563),
-                        fontSize: 12,
+                        fontSize: 13.5,
                         height: 1.4,
                       ),
                     ),

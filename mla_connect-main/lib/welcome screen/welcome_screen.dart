@@ -19,75 +19,19 @@ class WelcomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF202124),
-
-      body: Stack(
-        children: [
-
-          // Dotted Background
-          Positioned.fill(
-            child: CustomPaint(
-              painter: DotPatternPainter(),
-            ),
-          ),
-
-          SafeArea(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-
-                return SingleChildScrollView(
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        maxWidth: 500,
-                      ),
-
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 24,
-                          vertical: 12,
-                        ),
-
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-
-                            // Page Heading
-                            const Padding(
-                              padding: EdgeInsets.only(
-                                left: 2,
-                                bottom: 20,
-                              ),
-                              child: Text(
-                                '• Welcome Screen',
-                                style: TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 23,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ),
-
-                            // Main Welcome Card
-                            Container(
-                              width: double.infinity,
-                              decoration: BoxDecoration(
-                                color: lightPurple,
-                                borderRadius: BorderRadius.circular(15),
-                                border: Border.all(
-                                  color: Colors.white24,
-                                ),
-                              ),
-
-                              clipBehavior: Clip.antiAlias,
-
-                              child: Column(
-                                crossAxisAlignment:
-                                    CrossAxisAlignment.start,
-                                children: [
-
-                                  // BLUE HEADER SECTION
-                                  Container(
+      backgroundColor: lightPurple,
+      body: SafeArea(
+        child: SizedBox(
+          width: double.infinity,
+          child: SingleChildScrollView(
+            child: Container(
+              width: double.infinity,
+              color: lightPurple,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // BLUE HEADER SECTION
+                  Container(
                                     width: double.infinity,
                                     color: navy,
 
@@ -142,7 +86,7 @@ class WelcomeScreen extends StatelessWidget {
                                                     'Ward 12 • Civic Portal',
                                                     style: TextStyle(
                                                       color: lightPurple,
-                                                      fontSize: 12,
+                                                      fontSize: 13.5,
                                                     ),
                                                   ),
                                                 ],
@@ -189,7 +133,7 @@ class WelcomeScreen extends StatelessWidget {
                                                       'English',
                                                       style: TextStyle(
                                                         color: Colors.white,
-                                                        fontSize: 12,
+                                                        fontSize: 13.5,
                                                       ),
                                                     ),
                                                   ],
@@ -417,7 +361,7 @@ class WelcomeScreen extends StatelessWidget {
                                           textAlign: TextAlign.center,
                                           style: TextStyle(
                                             color: Color(0xFF55545D),
-                                            fontSize: 12,
+                                            fontSize: 13.5,
                                           ),
                                         ),
                                       ],
@@ -426,22 +370,11 @@ class WelcomeScreen extends StatelessWidget {
                                 ],
                               ),
                             ),
-
-                            const SizedBox(height: 20),
-                          ],
+                          ),
                         ),
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
+                      ));
+                    }
+                  }
 
 
 // FEATURE ITEM WIDGET
@@ -507,7 +440,7 @@ class FeatureItem extends StatelessWidget {
                   description,
                   style: const TextStyle(
                     color: Color(0xFF55545D),
-                    fontSize: 13,
+                    fontSize: 14,
                     height: 1.35,
                   ),
                 ),

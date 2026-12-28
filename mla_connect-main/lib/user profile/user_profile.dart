@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:mla_connect_/logout%20page/logout_page.dart';
 import 'package:mla_connect_/navigation/main_shell.dart';
 import 'package:mla_connect_/notification/notification_page.dart';
+import 'package:mla_connect_/providers/auth_provider.dart';
+import 'package:mla_connect_/providers/dashboard_provider.dart';
 import 'package:mla_connect_/secure%20authentication/secure_authentication.dart';
-import 'package:mla_connect_/services/api_client.dart';
 import 'package:mla_connect_/services/api_service.dart';
 import 'package:mla_connect_/user%20management/user_management.dart';
+import 'package:provider/provider.dart';
 
 
 
@@ -27,30 +29,35 @@ class _UserProfilePageState extends State<UserProfilePage> {
   static const Color _textSecondary = Color(0xFF6B7280);
   static const Color _dangerRed = Color(0xFFC61D1D);
 
-  String _fullName = 'Ananya Deshmukh';
-  String _citizenId = 'NS-20491';
-  String _phone = '+91 98201 44120';
-  String _email = 'ananya@ward12.in';
-  String _wardLocation = 'Ward 12 \u2014 Shivaji Nagar';
-  int _complaintsCount = 4;
-  int _resolvedCount = 2;
-  int _schemesCount = 1;
+  String _fullName = '';
+  String _citizenId = '';
+  String _phone = '';
+  String _email = '';
+  String _wardLocation = '';
+  int _complaintsCount = 0;
+  int _resolvedCount = 0;
+  int _schemesCount = 0;
 
   @override
   void initState() {
     super.initState();
-    _hydrateFromCache();
-    _loadProfile();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _hydrateFromProvider();
+      _loadProfile();
+    });
   }
 
-  void _hydrateFromCache() {
-    final cached = ApiClient.instance.currentUser;
+  void _hydrateFromProvider() {
+    final auth = context.read<AuthProvider>();
+    final cached = auth.user;
     if (cached != null) {
-      _fullName = (cached['fullName'] ?? _fullName).toString();
-      _citizenId = (cached['citizenId'] ?? _citizenId).toString();
-      _phone = (cached['mobile'] ?? _phone).toString();
-      _email = (cached['email'] ?? _email).toString();
-      _wardLocation = (cached['ward'] ?? _wardLocation).toString();
+      setState(() {
+        _fullName = (cached['fullName'] ?? '').toString();
+        _citizenId = (cached['citizenId'] ?? '').toString();
+        _phone = (cached['mobile'] ?? '').toString();
+        _email = (cached['email'] ?? '').toString();
+        _wardLocation = (cached['ward'] ?? '').toString();
+      });
     }
   }
 
@@ -62,20 +69,21 @@ class _UserProfilePageState extends State<UserProfilePage> {
       final stats = res['stats'] as Map<String, dynamic>?;
       setState(() {
         if (user != null) {
-          _fullName = (user['fullName'] ?? _fullName).toString();
-          _citizenId = (user['citizenId'] ?? _citizenId).toString();
-          _phone = (user['mobile'] ?? _phone).toString();
-          _email = (user['email'] ?? _email).toString();
-          _wardLocation = (user['ward'] ?? _wardLocation).toString();
+          _fullName = (user['fullName'] ?? '').toString();
+          _citizenId = (user['citizenId'] ?? '').toString();
+          _phone = (user['mobile'] ?? '').toString();
+          _email = (user['email'] ?? '').toString();
+          _wardLocation = (user['ward'] ?? '').toString();
         }
         if (stats != null) {
-          _complaintsCount = (stats['complaints'] as num?)?.toInt() ?? _complaintsCount;
-          _resolvedCount = (stats['resolved'] as num?)?.toInt() ?? _resolvedCount;
-          _schemesCount = (stats['schemes'] as num?)?.toInt() ?? _schemesCount;
+          _complaintsCount = (stats['complaints'] as num?)?.toInt() ?? 0;
+          _resolvedCount = (stats['resolved'] as num?)?.toInt() ?? 0;
+          _schemesCount = (stats['schemes'] as num?)?.toInt() ?? 0;
         }
       });
+      await context.read<AuthProvider>().fetchProfile();
     } catch (_) {
-      // Fallback to cached values if offline
+      // Keep provider cached state if request fails
     }
   }
 
@@ -166,13 +174,14 @@ class _UserProfilePageState extends State<UserProfilePage> {
                     final newPhone = phoneController.text.trim();
                     final newEmail = emailController.text.trim();
                     final newWard = wardController.text.trim();
-                    try {
-                      await ApiService.updateProfile({
-                        if (newPhone.isNotEmpty) 'mobile': newPhone,
-                        if (newEmail.isNotEmpty) 'email': newEmail,
-                        if (newWard.isNotEmpty) 'ward': newWard,
-                      });
-                      if (!mounted) return;
+                    final auth = context.read<AuthProvider>();
+                    final ok = await auth.updateProfile({
+                      if (newPhone.isNotEmpty) 'mobile': newPhone,
+                      if (newEmail.isNotEmpty) 'email': newEmail,
+                      if (newWard.isNotEmpty) 'ward': newWard,
+                    });
+                    if (!mounted) return;
+                    if (ok) {
                       setState(() {
                         if (newPhone.isNotEmpty) _phone = newPhone;
                         if (newEmail.isNotEmpty) _email = newEmail;
@@ -180,9 +189,12 @@ class _UserProfilePageState extends State<UserProfilePage> {
                       });
                       Navigator.pop(sheetContext);
                       _showSnack(context, 'Contact & ward details updated');
-                    } on ApiException catch (e) {
+                    } else {
                       Navigator.pop(sheetContext);
-                      _showSnack(context, e.message);
+                      _showSnack(
+                        context,
+                        auth.errorMessage ?? 'Failed to update profile',
+                      );
                     }
                   },
                   style: ElevatedButton.styleFrom(
@@ -209,25 +221,19 @@ class _UserProfilePageState extends State<UserProfilePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF1C1E22),
+      backgroundColor: const Color(0xFFF6F7FA),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
+            constraints: const BoxConstraints(maxWidth: double.infinity),
             child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              margin: EdgeInsets.zero,
               decoration: BoxDecoration(
                 color: _pageBg,
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.35),
-                    blurRadius: 24,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
+                borderRadius: BorderRadius.zero,
+                boxShadow: const [],
               ),
-              clipBehavior: Clip.antiAlias,
+              clipBehavior: Clip.none,
               child: Column(
                 children: [
                   Expanded(
@@ -331,7 +337,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
                       'Verified',
                       style: TextStyle(
                         color: Colors.white,
-                        fontSize: 11,
+                        fontSize: 13,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -384,7 +390,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
                       style: const TextStyle(
                         fontFamily: 'monospace',
                         color: Color(0xFFCDE1EE),
-                        fontSize: 11.5,
+                        fontSize: 13,
                       ),
                     ),
                   ],
@@ -457,7 +463,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
                         stat.label,
                         style: const TextStyle(
                           color: _textSecondary,
-                          fontSize: 11.5,
+                          fontSize: 13,
                         ),
                       ),
                     ],
@@ -500,7 +506,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
                   'Edit',
                   style: TextStyle(
                     color: _deepTeal,
-                    fontSize: 12,
+                    fontSize: 13.5,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -616,7 +622,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
                           item.title,
                           style: TextStyle(
                             color: color,
-                            fontSize: 13,
+                            fontSize: 14,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -668,7 +674,7 @@ class _ContactInfoRow extends StatelessWidget {
             style: TextStyle(
               fontFamily: isMonospace ? 'monospace' : null,
               color: _textPrimary,
-              fontSize: 12.5,
+              fontSize: 13.5,
               fontWeight: FontWeight.w500,
             ),
           ),

@@ -57,60 +57,18 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF202124),
-
-      body: Stack(
-        children: [
-
-          // Dotted Background
-          Positioned.fill(
-            child: CustomPaint(
-              painter: DotPatternPainter(),
-            ),
-          ),
-
-          SafeArea(
-            child: Column(
-              children: [
-
-                // Splash Screen Heading
-                const Padding(
-                  padding: EdgeInsets.only(
-                    left: 25,
-                    top: 5,
-                    bottom: 18,
-                  ),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      '• Splash Screen',
-                      style: TextStyle(
-                        color: Colors.white70,
-                        fontSize: 23,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                ),
-
-                // Main Blue Container
-                Expanded(
-                  child: Container(
-                    width: double.infinity,
-                    margin: const EdgeInsets.symmetric(
-                      horizontal: 24,
-                    ),
-
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF03496C),
-                      borderRadius: BorderRadius.circular(15),
-                      border: Border.all(
-                        color: const Color(0xFF38718C),
-                        width: 1,
-                      ),
-                    ),
-
-                    child: Column(
+      backgroundColor: const Color(0xFF03496C),
+      body: SafeArea(
+        child: SizedBox(
+          width: double.infinity,
+          height: double.infinity,
+          child: Column(
+            children: [
+              Expanded(
+                child: Container(
+                  width: double.infinity,
+                  color: const Color(0xFF03496C),
+                  child: Column(
                       children: [
 
                         const SizedBox(height: 52),
@@ -143,7 +101,7 @@ class _SplashScreenState extends State<SplashScreen>
                                 'Municipal & Constituency Portal',
                                 style: TextStyle(
                                   color: Color(0xFFB5D8EE),
-                                  fontSize: 12,
+                                  fontSize: 13.5,
                                   letterSpacing: 0.3,
                                 ),
                               ),
@@ -242,7 +200,7 @@ class _SplashScreenState extends State<SplashScreen>
                           'Connecting to Ward 12 services...',
                           style: TextStyle(
                             color: Color(0xFFB1D2E8),
-                            fontSize: 12,
+                            fontSize: 13.5,
                             letterSpacing: 0.2,
                           ),
                         ),
@@ -255,7 +213,7 @@ class _SplashScreenState extends State<SplashScreen>
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: Color(0xFFB1D2E8),
-                            fontSize: 12,
+                            fontSize: 13.5,
                             letterSpacing: 0.2,
                           ),
                         ),
@@ -267,7 +225,7 @@ class _SplashScreenState extends State<SplashScreen>
                           'v2.4  •  Verified Civic App',
                           style: TextStyle(
                             color: Color(0xFFB1D2E8),
-                            fontSize: 12,
+                            fontSize: 13.5,
                             letterSpacing: 1,
                             fontFamily: 'monospace',
                           ),
@@ -278,16 +236,13 @@ class _SplashScreenState extends State<SplashScreen>
                     ),
                   ),
                 ),
-
-                const SizedBox(height: 70),
               ],
             ),
           ),
-        ],
-      ),
-    );
+        ),
+      );
+    }
   }
-}
 
 
 // Dotted Background Painter

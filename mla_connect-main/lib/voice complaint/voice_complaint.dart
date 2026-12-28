@@ -5,29 +5,47 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mla_connect_/navigation/main_shell.dart';
-import 'package:mla_connect_/services/api_client.dart';
-import 'package:mla_connect_/services/api_service.dart';
+import 'package:mla_connect_/providers/auth_provider.dart';
+import 'package:mla_connect_/providers/complaint_provider.dart';
+import 'package:mla_connect_/providers/dashboard_provider.dart';
+import 'package:provider/provider.dart';
 
 enum ComplaintType { text, voice }
 
 enum VoiceComplaintLanguage {
-  english('English', 'Recorded clip', 'Streetlights', 'Ward 12'),
-  hindi('हिन्दी', 'रिकॉर्ड की गई क्लिप', 'स्ट्रीटलाइट्स', 'वार्ड 12'),
+  english('English', 'English', 'Recorded clip', 'Streetlights', 'Ward 12'),
+  tamil(
+    '\u0BA4\u0BAE\u0BBF\u0BB4\u0BCD',
+    'Tamil',
+    '\u0BAA\u0BA4\u0BBF\u0BB5\u0BC1 \u0B9A\u0BC6\u0BAF\u0BCD\u0BAF\u0BAA\u0BCD\u0BAA\u0B9F\u0BCD\u0B9F \u0B95\u0BBF\u0BB3\u0BBF\u0BAA\u0BCD',
+    '\u0BA4\u0BC6\u0BB0\u0BC1\u0BB5\u0BBF\u0BB3\u0B95\u0BCD\u0B95\u0BC1\u0B95\u0BB3\u0BCD',
+    '\u0BB5\u0BBE\u0BB0\u0BCD\u0B9F\u0BC1 12',
+  ),
   malayalam(
-    'മലയാളം',
-    'റെക്കോർഡ് ചെയ്ത ക്ലിപ്പ്',
-    'തെരുവ് വിളക്കുകൾ',
-    'വാർഡ് 12',
+    '\u0D2E\u0D32\u0D2F\u0D3E\u0D33\u0D02',
+    'Malayalam',
+    '\u0D31\u0D46\u0D15\u0D4D\u0D15\u0D4B\u0D7C\u0D21\u0D4D \u0D1A\u0D46\u0D2F\u0D4D\u0D24 \u0D15\u0D4D\u0D32\u0D3F\u0D2A\u0D4D\u0D2A\u0D4D',
+    '\u0D24\u0D46\u0D30\u0D41\u0D35\u0D4D \u0D35\u0D3F\u0D33\u0D15\u0D4D\u0D15\u0D41\u0D15\u0D7E',
+    '\u0D35\u0D3E\u0D7C\u0D21\u0D4D 12',
+  ),
+  hindi(
+    '\u0939\u093F\u0928\u094D\u0926\u0940',
+    'Hindi',
+    '\u0930\u093F\u0915\u0949\u0930\u094D\u0921 \u0915\u0940 \u0917\u0908 \u0915\u094D\u0932\u093F\u092A',
+    '\u0938\u094D\u091F\u094D\u0930\u0940\u091F\u0932\u093E\u0907\u091F\u094D\u0938',
+    '\u0935\u093E\u0930\u094D\u0921 12',
   );
 
   const VoiceComplaintLanguage(
     this.label,
+    this.apiName,
     this.clipPillLabel,
     this.detectedCategory,
     this.detectedWard,
   );
 
   final String label;
+  final String apiName;
   final String clipPillLabel;
   final String detectedCategory;
   final String detectedWard;
@@ -63,6 +81,9 @@ class _ComplaintRegisterPageState
       TextEditingController();
 
   final TextEditingController locationController =
+      TextEditingController();
+
+  final TextEditingController voiceTranscriptController =
       TextEditingController();
 
   final ImagePicker imagePicker = ImagePicker();
@@ -110,13 +131,19 @@ class _ComplaintRegisterPageState
   static const Map<VoiceComplaintLanguage, String> transcripts = {
     VoiceComplaintLanguage.english:
         'The streetlight near Gandhi Chowk Bus Stand on MG Road has been flickering and off since last evening, making the crossing dark.',
-
-    VoiceComplaintLanguage.hindi:
-        'एमजी रोड पर गांधी चौक बस स्टैंड के पास स्ट्रीटलाइट कल शाम से बंद है।',
-
+    VoiceComplaintLanguage.tamil:
+        '\u0B8E\u0BAE\u0BCD.\u0B9C\u0BBF. \u0B9A\u0BBE\u0BB2\u0BC8\u0BAF\u0BBF\u0BB2\u0BCD \u0B89\u0BB3\u0BCD\u0BB3 \u0B95\u0BBE\u0BA8\u0BCD\u0BA4\u0BBF \u0B9A\u0BCC\u0B95\u0BCD \u0BAA\u0BC7\u0BB0\u0BC1\u0BA8\u0BCD\u0BA4\u0BC1 \u0BA8\u0BBF\u0BB1\u0BC1\u0BA4\u0BCD\u0BA4\u0BAE\u0BCD \u0B85\u0BB0\u0BC1\u0B95\u0BC7 \u0BA4\u0BC6\u0BB0\u0BC1\u0BB5\u0BBF\u0BB3\u0B95\u0BCD\u0B95\u0BC1 \u0BA8\u0BC7\u0BB1\u0BCD\u0BB1\u0BC1 \u0BAE\u0BBE\u0BB2\u0BC8 \u0BAE\u0BC1\u0BA4\u0BB2\u0BCD \u0B8E\u0BB0\u0BBF\u0BAF\u0BBE\u0BAE\u0BB2\u0BCD \u0B89\u0BB3\u0BCD\u0BB3\u0BA4\u0BC1.',
     VoiceComplaintLanguage.malayalam:
-        'എം.ജി റോഡിൽ ഗാന്ധി ചൗക്ക് ബസ് സ്റ്റാൻഡിന് സമീപമുള്ള തെരുവുവിളക്ക് ഇന്നലെ വൈകുന്നേരം മുതൽ പ്രവർത്തിക്കുന്നില്ല.',
+        '\u0D0E\u0D02.\u0D1C\u0D3F \u0D31\u0D4B\u0D21\u0D3F\u0D7D \u0D17\u0D3E\u0D28\u0D4D\u0D27\u0D3F \u0D1A\u0D57\u0D15\u0D4D\u0D15\u0D4D \u0D2C\u0D38\u0D4D \u0D38\u0D4D\u0D31\u0D4D\u0D31\u0D3E\u0D7B\u0D21\u0D3F\u0D28\u0D4D \u0D38\u0D2E\u0D40\u0D2A\u0D2E\u0D41\u0D33\u0D4D\u0D33 \u0D24\u0D46\u0D30\u0D41\u0D35\u0D4D \u0D35\u0D3F\u0D33\u0D15\u0D4D\u0D15\u0D4D \u0D07\u0D28\u0D4D\u0D28\u0D32\u0D46 \u0D35\u0D48\u0D15\u0D41\u0D28\u0D4D\u0D28\u0D47\u0D30\u0D02 \u0D2E\u0D41\u0D24\u0D7D \u0D2A\u0D4D\u0D30\u0D35\u0D7C\u0D24\u0D4D\u0D24\u0D3F\u0D15\u0D4D\u0D15\u0D41\u0D28\u0D4D\u0D28\u0D3F\u0D32\u0D4D\u0D32.',
+    VoiceComplaintLanguage.hindi:
+        '\u090F\u092E\u091C\u0940 \u0930\u094B\u0921 \u092A\u0930 \u0917\u093E\u0902\u0927\u0940 \u091A\u094C\u0915 \u092C\u0938 \u0938\u094D\u091F\u0948\u0902\u0921 \u0915\u0947 \u092A\u093E\u0938 \u0938\u094D\u091F\u094D\u0930\u0940\u091F\u0932\u093E\u0907\u091F \u0915\u0932 \u0936\u093E\u092E \u0938\u0947 \u092C\u0902\u0926 \u0939\u0948\u0964',
   };
+
+  @override
+  void initState() {
+    super.initState();
+    voiceTranscriptController.text = transcripts[selectedLanguage]!;
+  }
 
   @override
   void dispose() {
@@ -125,6 +152,7 @@ class _ComplaintRegisterPageState
     titleController.dispose();
     descriptionController.dispose();
     locationController.dispose();
+    voiceTranscriptController.dispose();
 
     super.dispose();
   }
@@ -351,49 +379,52 @@ class _ComplaintRegisterPageState
       isSubmitting = true;
     });
 
-    try {
-      final isText = selectedType == ComplaintType.text;
-      final langName = selectedLanguage == VoiceComplaintLanguage.hindi
-          ? 'Hindi'
-          : (selectedLanguage == VoiceComplaintLanguage.malayalam
-              ? 'Malayalam'
-              : 'English');
-      final transcriptText = transcripts[selectedLanguage] ?? '';
+    final isText = selectedType == ComplaintType.text;
+    final langName = selectedLanguage.apiName;
+    final transcriptText = voiceTranscriptController.text.trim().isNotEmpty
+        ? voiceTranscriptController.text.trim()
+        : (transcripts[selectedLanguage] ?? '');
+    final ward = context.read<AuthProvider>().ward;
+    final complaintProvider = context.read<ComplaintProvider>();
+    final dashboardProvider = context.read<DashboardProvider>();
 
-      final res = await ApiService.createComplaint(
-        type: isText ? 'text' : 'voice',
-        category: isText ? selectedCategory! : 'Streetlights',
-        title: isText
-            ? titleController.text.trim()
-            : 'Voice Complaint ($langName)',
-        description: isText
-            ? descriptionController.text.trim()
-            : transcriptText,
-        location: isText
-            ? locationController.text.trim()
-            : (ApiClient.instance.currentUser?['ward'] ?? 'Ward 12 — Shivaji Nagar')
-                .toString(),
-        priority: isText ? selectedPriority! : 'High',
-        language: langName,
-        durationSeconds: elapsedSeconds,
-        transcript: transcriptText,
-        photos: complaintImages,
-      );
+    final res = await complaintProvider.createComplaint(
+      type: isText ? 'text' : 'voice',
+      category: isText ? selectedCategory! : 'Streetlights',
+      title: isText
+          ? titleController.text.trim()
+          : 'Voice Complaint ($langName)',
+      description: isText
+          ? descriptionController.text.trim()
+          : transcriptText,
+      location: isText
+          ? locationController.text.trim()
+          : (ward.isNotEmpty ? ward : 'Ward'),
+      priority: isText ? selectedPriority! : 'High',
+      language: langName,
+      durationSeconds: elapsedSeconds,
+      transcript: transcriptText,
+      photos: complaintImages,
+    );
 
-      if (!mounted) return;
+    if (!mounted) return;
+    setState(() => isSubmitting = false);
+    if (res != null) {
       final complaint = res['complaint'] as Map<String, dynamic>?;
-      final ticket = (complaint?['ticketId'] ?? '#GRV-$ticketSequence').toString();
+      final ticket =
+          (complaint?['ticketId'] ?? '#GRV-$ticketSequence').toString();
 
       setState(() {
         registeredTicket = ticket;
         ticketSequence++;
       });
 
+      await complaintProvider.fetchComplaints();
+      await dashboardProvider.loadDashboard();
+      if (!mounted) return;
       showMessage('Complaint registered successfully: $ticket');
-    } on ApiException catch (e) {
-      showMessage(e.message);
-    } finally {
-      if (mounted) setState(() => isSubmitting = false);
+    } else {
+      showMessage(complaintProvider.error ?? 'Failed to register complaint');
     }
   }
 
@@ -419,7 +450,7 @@ class _ComplaintRegisterPageState
     return InputDecoration(
       hintText: hint,
       hintStyle: const TextStyle(
-        fontSize: 12,
+        fontSize: 13.5,
         color: Colors.grey,
       ),
       prefixIcon: Icon(
@@ -453,27 +484,19 @@ class _ComplaintRegisterPageState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF1C1E22),
+      backgroundColor: const Color(0xFFF6F7FA),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              maxWidth: 440,
-            ),
+            constraints: const BoxConstraints(maxWidth: double.infinity),
             child: Container(
-              margin: const EdgeInsets.all(12),
+              margin: EdgeInsets.zero,
               decoration: BoxDecoration(
                 color: pageBg,
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.3),
-                    blurRadius: 20,
-                    offset: const Offset(0, 8),
-                  ),
-                ],
+                borderRadius: BorderRadius.zero,
+                boxShadow: const [],
               ),
-              clipBehavior: Clip.antiAlias,
+              clipBehavior: Clip.none,
               child: Column(
                 children: [
                   Expanded(
@@ -571,12 +594,12 @@ class _ComplaintRegisterPageState
 
               const SizedBox(width: 14),
 
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment:
                       CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    const Text(
                       'NagarSeva',
                       style: TextStyle(
                         color: Colors.white,
@@ -586,10 +609,12 @@ class _ComplaintRegisterPageState
                     ),
 
                     Text(
-                      'Ward 12 • Public Grievance',
-                      style: TextStyle(
+                      context.watch<AuthProvider>().ward.isNotEmpty
+                          ? '${context.watch<AuthProvider>().ward} \u2022 Public Grievance'
+                          : 'Public Grievance',
+                      style: const TextStyle(
                         color: Color(0xFFC7DFEE),
-                        fontSize: 11,
+                        fontSize: 13,
                       ),
                     ),
                   ],
@@ -622,7 +647,7 @@ class _ComplaintRegisterPageState
             'your problems easily.',
             style: TextStyle(
               color: Color(0xFFCDE1EE),
-              fontSize: 12,
+              fontSize: 13.5,
               height: 1.5,
             ),
           ),
@@ -705,7 +730,7 @@ class _ComplaintRegisterPageState
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: selected ? Colors.white : textSecondary,
-                  fontSize: 11,
+                  fontSize: 13,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -736,7 +761,7 @@ class _ComplaintRegisterPageState
         const Text(
           'Provide details about the problem you are facing.',
           style: TextStyle(
-            fontSize: 11,
+            fontSize: 13,
             color: textSecondary,
           ),
         ),
@@ -757,7 +782,7 @@ class _ComplaintRegisterPageState
               value: item,
               child: Text(
                 item,
-                style: const TextStyle(fontSize: 12),
+                style: const TextStyle(fontSize: 13.5),
               ),
             );
           }).toList(),
@@ -820,7 +845,7 @@ class _ComplaintRegisterPageState
               value: item,
               child: Text(
                 item,
-                style: const TextStyle(fontSize: 12),
+                style: const TextStyle(fontSize: 13.5),
               ),
             );
           }).toList(),
@@ -858,7 +883,7 @@ class _ComplaintRegisterPageState
         const Text(
           'Speak in your preferred language to report your issue.',
           style: TextStyle(
-            fontSize: 11,
+            fontSize: 13,
             color: textSecondary,
           ),
         ),
@@ -868,7 +893,7 @@ class _ComplaintRegisterPageState
         const Text(
           'Select Language',
           style: TextStyle(
-            fontSize: 13,
+            fontSize: 14,
             fontWeight: FontWeight.bold,
           ),
         ),
@@ -883,7 +908,10 @@ class _ComplaintRegisterPageState
 
             return InkWell(
               onTap: () {
-                setState(() => selectedLanguage = lang);
+                setState(() {
+                  selectedLanguage = lang;
+                  voiceTranscriptController.text = transcripts[lang] ?? '';
+                });
               },
               borderRadius: BorderRadius.circular(30),
               child: Container(
@@ -902,7 +930,7 @@ class _ComplaintRegisterPageState
                   lang.label,
                   style: TextStyle(
                     color: selected ? Colors.white : textSecondary,
-                    fontSize: 12,
+                    fontSize: 13.5,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -960,7 +988,7 @@ class _ComplaintRegisterPageState
           'Upload photos as evidence of your complaint '
           '(Maximum 5 photos).',
           style: TextStyle(
-            fontSize: 11,
+            fontSize: 13,
             color: textSecondary,
           ),
         ),
@@ -995,7 +1023,7 @@ class _ComplaintRegisterPageState
                   'Add Complaint Photos',
                   style: TextStyle(
                     color: navy,
-                    fontSize: 13,
+                    fontSize: 14,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -1006,7 +1034,7 @@ class _ComplaintRegisterPageState
                   'Choose from gallery or capture using camera',
                   style: TextStyle(
                     color: textSecondary,
-                    fontSize: 10,
+                    fontSize: 12,
                   ),
                 ),
               ],
@@ -1020,7 +1048,7 @@ class _ComplaintRegisterPageState
           Text(
             'Uploaded Photos (${complaintImages.length}/5)',
             style: const TextStyle(
-              fontSize: 12,
+              fontSize: 13.5,
               fontWeight: FontWeight.bold,
               color: textPrimary,
             ),
@@ -1122,7 +1150,7 @@ class _ComplaintRegisterPageState
                       : selectedLanguage.clipPillLabel,
                   style: const TextStyle(
                     color: Color(0xFF5D4EA8),
-                    fontSize: 11,
+                    fontSize: 13,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -1183,13 +1211,7 @@ class _ComplaintRegisterPageState
               decoration: BoxDecoration(
                 color: isRecording ? Colors.red : navy,
                 shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: navy.withValues(alpha: 0.2),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
+                boxShadow: const [],
               ),
               child: Icon(
                 isRecording
@@ -1210,7 +1232,7 @@ class _ComplaintRegisterPageState
             textAlign: TextAlign.center,
             style: const TextStyle(
               color: textSecondary,
-              fontSize: 11,
+              fontSize: 13,
               height: 1.5,
             ),
           ),
@@ -1246,7 +1268,7 @@ class _ComplaintRegisterPageState
               Text(
                 'Transcript Preview',
                 style: TextStyle(
-                  fontSize: 13,
+                  fontSize: 14,
                   fontWeight: FontWeight.bold,
                   color: textPrimary,
                 ),
@@ -1263,10 +1285,16 @@ class _ComplaintRegisterPageState
               color: const Color(0xFFF3F5FA),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Text(
-              transcripts[selectedLanguage]!,
+            child: TextField(
+              controller: voiceTranscriptController,
+              maxLines: 4,
+              decoration: const InputDecoration(
+                border: InputBorder.none,
+                isDense: true,
+                hintText: 'Speak or edit your complaint transcript...',
+              ),
               style: const TextStyle(
-                fontSize: 12,
+                fontSize: 13.5,
                 height: 1.5,
                 color: Color(0xFF374151),
               ),
@@ -1313,7 +1341,7 @@ class _ComplaintRegisterPageState
             title,
             style: const TextStyle(
               color: textSecondary,
-              fontSize: 10,
+              fontSize: 12,
             ),
           ),
 
@@ -1323,7 +1351,7 @@ class _ComplaintRegisterPageState
             value,
             style: const TextStyle(
               color: navy,
-              fontSize: 11,
+              fontSize: 13,
               fontWeight: FontWeight.bold,
             ),
           ),
@@ -1340,7 +1368,7 @@ class _ComplaintRegisterPageState
       child: Text(
         title,
         style: const TextStyle(
-          fontSize: 13,
+          fontSize: 14,
           color: textPrimary,
           fontWeight: FontWeight.bold,
         ),
@@ -1374,7 +1402,7 @@ class _ComplaintRegisterPageState
               'according to the application privacy policy.',
               style: TextStyle(
                 color: navy,
-                fontSize: 11,
+                fontSize: 13,
                 height: 1.5,
               ),
             ),
@@ -1413,7 +1441,7 @@ class _ComplaintRegisterPageState
               'Photos attached: ${complaintImages.length}',
               style: const TextStyle(
                 color: Color(0xFF145335),
-                fontSize: 12,
+                fontSize: 13.5,
                 fontWeight: FontWeight.bold,
                 height: 1.5,
               ),
@@ -1441,7 +1469,7 @@ class _ComplaintRegisterPageState
               ? 'Submit Text Complaint'
               : 'Submit Voice Complaint',
           style: const TextStyle(
-            fontSize: 13,
+            fontSize: 14,
             fontWeight: FontWeight.bold,
           ),
         ),

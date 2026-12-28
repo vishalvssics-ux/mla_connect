@@ -4,10 +4,11 @@ import 'package:mla_connect_/event%20details/event_details.dart';
 import 'package:mla_connect_/important%20message/important_message.dart';
 import 'package:mla_connect_/navigation/main_shell.dart';
 import 'package:mla_connect_/notification/notification_page.dart';
+import 'package:mla_connect_/providers/auth_provider.dart';
+import 'package:mla_connect_/providers/dashboard_provider.dart';
 import 'package:mla_connect_/schemes&scholarship/schems_scholarship.dart';
-import 'package:mla_connect_/services/api_client.dart';
-import 'package:mla_connect_/services/api_service.dart';
 import 'package:mla_connect_/voice%20complaint/voice_complaint.dart';
+import 'package:provider/provider.dart';
 
 
 
@@ -34,62 +35,22 @@ class _NagarSevaHomeDashboardState extends State<NagarSevaHomeDashboard> {
   static const Color _resolvedText = Color(0xFF475569);
   static const Color _iconTileBg = Color(0xFFF2F5FA);
 
-  int _activeComplaints = 2;
-  int _inProgressComplaints = 1;
-  int _openSchemes = 6;
-  int _openScholarships = 2;
-  int _unreadNotifications = 3;
-
-  Map<String, dynamic>? _topAnnouncement;
-  List<Map<String, dynamic>> _recentComplaints = [];
-  Map<String, dynamic>? _topEvent;
-  Map<String, dynamic>? _topScholarship;
-
   @override
   void initState() {
     super.initState();
-    _loadDashboard();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<DashboardProvider>().loadDashboard();
+    });
   }
 
-  Future<void> _loadDashboard() async {
-    try {
-      final res = await ApiService.getDashboardSummary();
-      if (!mounted) return;
-      final stats = res['stats'] as Map<String, dynamic>?;
-      final announcements = (res['announcements'] as List<dynamic>?) ?? [];
-      final complaints = (res['recentComplaints'] as List<dynamic>?) ?? [];
-      final events = (res['upcomingEvents'] as List<dynamic>?) ?? [];
-      final scholarships = (res['featuredScholarships'] as List<dynamic>?) ?? [];
+  Future<void> _loadDashboard() =>
+      context.read<DashboardProvider>().loadDashboard();
 
-      setState(() {
-        if (stats != null) {
-          _activeComplaints = (stats['activeComplaints'] as num?)?.toInt() ?? _activeComplaints;
-          _inProgressComplaints =
-              (stats['inProgressComplaints'] as num?)?.toInt() ?? _inProgressComplaints;
-          _openSchemes = (stats['openSchemes'] as num?)?.toInt() ?? _openSchemes;
-          _openScholarships = (stats['openScholarships'] as num?)?.toInt() ?? _openScholarships;
-          _unreadNotifications =
-              (stats['unreadNotifications'] as num?)?.toInt() ?? _unreadNotifications;
-        }
-        _topAnnouncement =
-            announcements.isNotEmpty ? announcements.first as Map<String, dynamic> : null;
-        _recentComplaints = complaints.cast<Map<String, dynamic>>().take(2).toList();
-        _topEvent = events.isNotEmpty ? events.first as Map<String, dynamic> : null;
-        _topScholarship =
-            scholarships.isNotEmpty ? scholarships.first as Map<String, dynamic> : null;
-      });
-    } catch (_) {
-      // Keep default UI fallback if backend is offline
-    }
-  }
-
-  String get _firstName {
-    final full = (ApiClient.instance.currentUser?['fullName'] ?? 'Ananya').toString().trim();
-    return full.split(RegExp(r'\s+')).first;
-  }
+  String get _firstName => context.watch<AuthProvider>().firstName;
 
   String get _wardLabel {
-    return (ApiClient.instance.currentUser?['ward'] ?? 'Ward 12 • Shivaji Nagar').toString();
+    final ward = context.watch<AuthProvider>().ward;
+    return ward.isNotEmpty ? ward : 'Select Ward';
   }
 
   void _showMessage(BuildContext context, String text) {
@@ -102,25 +63,19 @@ class _NagarSevaHomeDashboardState extends State<NagarSevaHomeDashboard> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF1C1E22),
+      backgroundColor: const Color(0xFFF6F7FA),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
+            constraints: const BoxConstraints(maxWidth: double.infinity),
             child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              margin: EdgeInsets.zero,
               decoration: BoxDecoration(
                 color: _pageBg,
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.35),
-                    blurRadius: 24,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
+                borderRadius: BorderRadius.zero,
+                boxShadow: const [],
               ),
-              clipBehavior: Clip.antiAlias,
+              clipBehavior: Clip.none,
               child: Column(
                 children: [
                   Expanded(
@@ -161,52 +116,86 @@ class _NagarSevaHomeDashboardState extends State<NagarSevaHomeDashboard> {
                                   ),
                                 ),
                                 const SizedBox(height: 10),
-                                if (_recentComplaints.isEmpty) ...[
-                                  _buildComplaintCard(
-                                    context: context,
-                                    ticketId: '#GRV-4821',
-                                    statusLabel: 'In Progress',
-                                    statusBg: _inProgressBg,
-                                    statusTextColor: _inProgressText,
-                                    title: 'Streetlight outage near MG Road',
-                                    subtitle:
-                                        'Assigned to Ward Electrical Team \u2022 Updated 2h ago',
-                                  ),
-                                  const SizedBox(height: 10),
-                                  _buildComplaintCard(
-                                    context: context,
-                                    ticketId: '#GRV-4790',
-                                    statusLabel: 'Resolved',
-                                    statusBg: _resolvedBg,
-                                    statusTextColor: _resolvedText,
-                                    title: 'Storm drain cleaning \u2014 Gandhi Chowk',
-                                    subtitle:
-                                        'Closed by Sanitation Dept \u2022 Dec 06',
-                                  ),
-                                ] else
-                                  ...List.generate(_recentComplaints.length, (i) {
-                                    final c = _recentComplaints[i];
-                                    final status = (c['status'] ?? 'Open').toString();
-                                    final isInProg = status == 'In Progress';
-                                    final officer = c['assignedOfficer'] as Map<String, dynamic>?;
-                                    final dept = (officer?['department'] ?? 'Ward Office').toString();
-                                    return Padding(
-                                      padding: EdgeInsets.only(
-                                        bottom: i == _recentComplaints.length - 1 ? 0 : 10,
-                                      ),
-                                      child: _buildComplaintCard(
-                                        context: context,
-                                        complaintId: (c['_id'] ?? '').toString(),
-                                        ticketId: (c['ticketId'] ?? '#GRV-0000').toString(),
-                                        statusLabel: status,
-                                        statusBg: isInProg ? _inProgressBg : _resolvedBg,
-                                        statusTextColor:
-                                            isInProg ? _inProgressText : _resolvedText,
-                                        title: (c['title'] ?? '').toString(),
-                                        subtitle: '$dept \u2022 ${c['location'] ?? ''}',
-                                      ),
+                                Builder(
+                                  builder: (context) {
+                                    final dashboard =
+                                        context.watch<DashboardProvider>();
+                                    if (dashboard.isLoading &&
+                                        dashboard.recentComplaints.isEmpty) {
+                                      return const Padding(
+                                        padding:
+                                            EdgeInsets.symmetric(vertical: 16),
+                                        child: Center(
+                                          child: CircularProgressIndicator(),
+                                        ),
+                                      );
+                                    }
+                                    if (dashboard.recentComplaints.isEmpty) {
+                                      return Container(
+                                        width: double.infinity,
+                                        padding: const EdgeInsets.all(14),
+                                        decoration: BoxDecoration(
+                                          color: _cardBg,
+                                          borderRadius:
+                                              BorderRadius.circular(14),
+                                          border:
+                                              Border.all(color: _borderColor),
+                                        ),
+                                        child: Text(
+                                          dashboard.error ??
+                                              'No recent complaints found.',
+                                          style: const TextStyle(
+                                            color: _textSecondary,
+                                            fontSize: 14,
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                    final items = dashboard.recentComplaints
+                                        .take(2)
+                                        .toList();
+                                    return Column(
+                                      children:
+                                          List.generate(items.length, (i) {
+                                        final c = items[i];
+                                        final status =
+                                            (c['status'] ?? 'Open').toString();
+                                        final isInProg =
+                                            status == 'In Progress';
+                                        final officer = c['assignedOfficer']
+                                            as Map<String, dynamic>?;
+                                        final dept = (officer?['department'] ??
+                                                'Ward Office')
+                                            .toString();
+                                        return Padding(
+                                          padding: EdgeInsets.only(
+                                            bottom:
+                                                i == items.length - 1 ? 0 : 10,
+                                          ),
+                                          child: _buildComplaintCard(
+                                            context: context,
+                                            complaintId:
+                                                (c['_id'] ?? '').toString(),
+                                            ticketId:
+                                                (c['ticketId'] ?? '#GRV-0000')
+                                                    .toString(),
+                                            statusLabel: status,
+                                            statusBg: isInProg
+                                                ? _inProgressBg
+                                                : _resolvedBg,
+                                            statusTextColor: isInProg
+                                                ? _inProgressText
+                                                : _resolvedText,
+                                            title:
+                                                (c['title'] ?? '').toString(),
+                                            subtitle:
+                                                '$dept \u2022 ${c['location'] ?? ''}',
+                                          ),
+                                        );
+                                      }),
                                     );
-                                  }),
+                                  },
+                                ),
                                 const SizedBox(height: 20),
                                 _buildSectionHeader(
                                   title: 'Events & citizen schemes',
@@ -217,40 +206,83 @@ class _NagarSevaHomeDashboardState extends State<NagarSevaHomeDashboard> {
                                   ),
                                 ),
                                 const SizedBox(height: 10),
-                                _buildSchemeOrEventTile(
-                                  context: context,
-                                  icon: Icons.calendar_today_outlined,
-                                  title: (_topEvent?['title'] ?? 'Ward 12 Jan Sunwai').toString(),
-                                  subtitle: _topEvent != null
-                                      ? '${_topEvent!['startTime'] ?? ''} \u2022 ${_topEvent!['venue'] ?? ''}'
-                                      : 'Dec 14, 10:30 AM \u2022 Civic Hall',
-                                  onTap: () => Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => EventDetailsPage(
-                                        eventId: _topEvent?['_id']?.toString(),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 10),
-                                _buildSchemeOrEventTile(
-                                  context: context,
-                                  icon: Icons.workspace_premium_outlined,
-                                  title: (_topScholarship?['title'] ??
-                                          'Youth Merit Scholarship')
-                                      .toString(),
-                                  subtitle: (_topScholarship?['deadline'] ??
-                                          'Applications open until Dec 31')
-                                      .toString(),
-                                  onTap: () => Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => SchemeScholarshipDetailPage(
-                                        schemeId: _topScholarship?['_id']?.toString(),
-                                      ),
-                                    ),
-                                  ),
+                                Builder(
+                                  builder: (context) {
+                                    final dashboard =
+                                        context.watch<DashboardProvider>();
+                                    final topEvent = dashboard.topEvent;
+                                    final topScholarship =
+                                        dashboard.topScholarship;
+                                    return Column(
+                                      children: [
+                                        if (topEvent != null) ...[
+                                          _buildSchemeOrEventTile(
+                                            context: context,
+                                            icon: Icons.calendar_today_outlined,
+                                            title: (topEvent['title'] ?? '')
+                                                .toString(),
+                                            subtitle:
+                                                '${topEvent['startTime'] ?? ''} \u2022 ${topEvent['venue'] ?? ''}',
+                                            onTap: () => Navigator.push(
+                                              context,
+                                              MaterialPageRoute(
+                                                builder: (_) =>
+                                                    EventDetailsPage(
+                                                  eventId: topEvent['_id']
+                                                      ?.toString(),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 10),
+                                        ],
+                                        if (topScholarship != null)
+                                          _buildSchemeOrEventTile(
+                                            context: context,
+                                            icon: Icons
+                                                .workspace_premium_outlined,
+                                            title:
+                                                (topScholarship['title'] ?? '')
+                                                    .toString(),
+                                            subtitle:
+                                                (topScholarship['deadline'] ??
+                                                        '')
+                                                    .toString(),
+                                            onTap: () => Navigator.push(
+                                              context,
+                                              MaterialPageRoute(
+                                                builder: (_) =>
+                                                    SchemeScholarshipDetailPage(
+                                                  schemeId:
+                                                      topScholarship['_id']
+                                                          ?.toString(),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        if (topEvent == null &&
+                                            topScholarship == null)
+                                          Container(
+                                            width: double.infinity,
+                                            padding: const EdgeInsets.all(14),
+                                            decoration: BoxDecoration(
+                                              color: _cardBg,
+                                              borderRadius:
+                                                  BorderRadius.circular(14),
+                                              border: Border.all(
+                                                  color: _borderColor),
+                                            ),
+                                            child: const Text(
+                                              'No upcoming events or featured schemes right now.',
+                                              style: TextStyle(
+                                                color: _textSecondary,
+                                                fontSize: 14,
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    );
+                                  },
                                 ),
                               ],
                             ),
@@ -317,7 +349,7 @@ class _NagarSevaHomeDashboardState extends State<NagarSevaHomeDashboard> {
                       _wardLabel,
                       style: const TextStyle(
                         color: Color(0xFFC7DFEE),
-                        fontSize: 11.5,
+                        fontSize: 13,
                         height: 1.2,
                       ),
                     ),
@@ -332,7 +364,8 @@ class _NagarSevaHomeDashboardState extends State<NagarSevaHomeDashboard> {
               const SizedBox(width: 8),
               _HeaderCircleButton(
                 icon: Icons.notifications_none_rounded,
-                showDot: _unreadNotifications > 0,
+                showDot:
+                    context.watch<DashboardProvider>().unreadNotifications > 0,
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(
@@ -357,7 +390,7 @@ class _NagarSevaHomeDashboardState extends State<NagarSevaHomeDashboard> {
             'Track ward complaints, civic notices, and local welfare schemes.',
             style: TextStyle(
               color: Color(0xFFCDE1EE),
-              fontSize: 12.5,
+              fontSize: 13.5,
               height: 1.4,
             ),
           ),
@@ -367,13 +400,14 @@ class _NagarSevaHomeDashboardState extends State<NagarSevaHomeDashboard> {
   }
 
   Widget _buildStatCardsRow(BuildContext context) {
+    final dashboard = context.watch<DashboardProvider>();
     return Row(
       children: [
         Expanded(
           child: _buildStatCard(
             label: 'Active complaints',
-            count: _activeComplaints.toString().padLeft(2, '0'),
-            footnote: '$_inProgressComplaints in progress',
+            count: dashboard.activeComplaints.toString().padLeft(2, '0'),
+            footnote: '${dashboard.inProgressComplaints} in progress',
             icon: Icons.assignment_late_outlined,
             onTap: () => AppNavigation.switchTab(
               context,
@@ -385,8 +419,8 @@ class _NagarSevaHomeDashboardState extends State<NagarSevaHomeDashboard> {
         Expanded(
           child: _buildStatCard(
             label: 'Open schemes',
-            count: _openSchemes.toString().padLeft(2, '0'),
-            footnote: '$_openScholarships scholarships',
+            count: dashboard.openSchemes.toString().padLeft(2, '0'),
+            footnote: '${dashboard.openScholarships} scholarships',
             icon: Icons.school_outlined,
             onTap: () => AppNavigation.switchTab(
               context,
@@ -427,7 +461,7 @@ class _NagarSevaHomeDashboardState extends State<NagarSevaHomeDashboard> {
                       label,
                       style: const TextStyle(
                         color: _textSecondary,
-                        fontSize: 11.5,
+                        fontSize: 13,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -451,7 +485,7 @@ class _NagarSevaHomeDashboardState extends State<NagarSevaHomeDashboard> {
                 footnote,
                 style: const TextStyle(
                   color: _textSecondary,
-                  fontSize: 11.5,
+                  fontSize: 13,
                 ),
               ),
             ],
@@ -476,7 +510,7 @@ class _NagarSevaHomeDashboardState extends State<NagarSevaHomeDashboard> {
         label: const Text(
           'File a new complaint',
           style: TextStyle(
-            fontSize: 13.5,
+            fontSize: 14.5,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -520,7 +554,7 @@ class _NagarSevaHomeDashboardState extends State<NagarSevaHomeDashboard> {
             actionLabel,
             style: const TextStyle(
               color: _deepTeal,
-              fontSize: 12,
+              fontSize: 13.5,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -560,23 +594,23 @@ class _NagarSevaHomeDashboardState extends State<NagarSevaHomeDashboard> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      (_topAnnouncement?['title'] ??
-                              'Water supply maintenance \u2014 Ward 12')
+                      (context.watch<DashboardProvider>().topAnnouncement?['title'] ??
+                              'No active announcements')
                           .toString(),
                       style: const TextStyle(
                         color: _textPrimary,
-                        fontSize: 13,
+                        fontSize: 14.5,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      (_topAnnouncement?['description'] ??
-                              'Pipeline pressure testing scheduled Thursday, 6:00 AM \u2013 10:00 AM. Store water in advance.')
+                      (context.watch<DashboardProvider>().topAnnouncement?['description'] ??
+                              'All ward civic notices will appear here once published.')
                           .toString(),
                       style: const TextStyle(
                         color: Color(0xFF4B5563),
-                        fontSize: 12,
+                        fontSize: 14,
                         height: 1.4,
                       ),
                     ),
@@ -628,7 +662,7 @@ class _NagarSevaHomeDashboardState extends State<NagarSevaHomeDashboard> {
                     ticketId,
                     style: const TextStyle(
                       color: _textSecondary,
-                      fontSize: 11.5,
+                      fontSize: 13,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -645,7 +679,7 @@ class _NagarSevaHomeDashboardState extends State<NagarSevaHomeDashboard> {
                       statusLabel,
                       style: TextStyle(
                         color: statusTextColor,
-                        fontSize: 11,
+                        fontSize: 13,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -657,7 +691,7 @@ class _NagarSevaHomeDashboardState extends State<NagarSevaHomeDashboard> {
                 title,
                 style: const TextStyle(
                   color: _textPrimary,
-                  fontSize: 13.5,
+                  fontSize: 14.5,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -666,7 +700,7 @@ class _NagarSevaHomeDashboardState extends State<NagarSevaHomeDashboard> {
                 subtitle,
                 style: const TextStyle(
                   color: _textSecondary,
-                  fontSize: 11.5,
+                  fontSize: 13,
                 ),
               ),
             ],
@@ -715,7 +749,7 @@ class _NagarSevaHomeDashboardState extends State<NagarSevaHomeDashboard> {
                       title,
                       style: const TextStyle(
                         color: _textPrimary,
-                        fontSize: 13,
+                        fontSize: 14,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -724,7 +758,7 @@ class _NagarSevaHomeDashboardState extends State<NagarSevaHomeDashboard> {
                       subtitle,
                       style: const TextStyle(
                         color: _textSecondary,
-                        fontSize: 11.5,
+                        fontSize: 13,
                       ),
                     ),
                   ],

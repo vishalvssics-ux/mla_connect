@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mla_connect_/navigation/main_shell.dart';
-import 'package:mla_connect_/services/api_client.dart';
-import 'package:mla_connect_/services/api_service.dart';
+import 'package:mla_connect_/providers/event_provider.dart';
+import 'package:provider/provider.dart';
 
 
 
@@ -37,88 +37,63 @@ class _EventDetailsPageState extends State<EventDetailsPage> {
   static const Color _badgeTextPurple = Color(0xFF5D4EA8);
 
   String? _loadedId;
-  String _badgeLabel = 'Townhall';
-  String _title = 'Ward 12 Jan Sunwai';
-  String _dateTimeLine = 'Sun, Dec 14, 2026 \u2022 10:30 AM \u2013 1:00 PM';
-  String _venue = 'Civic Hall, Shivaji Nagar, Ward 12';
-  String _chairedBy = 'Meera Joshi (Ward Officer) & Municipal Engineers';
-  String _entryNote = 'Free entry for all Ward 12 residents';
-  String _description =
-      'Quarterly public grievance hearing covering street lighting repairs, drain desilting, and neighborhood park upkeep.';
+  String _badgeLabel = '';
+  String _title = '';
+  String _dateTimeLine = '';
+  String _venue = '';
+  String _chairedBy = '';
+  String _entryNote = '';
+  String _description = '';
 
   bool _isRsvpConfirmed = false;
   bool _addedToCalendar = false;
 
-  List<ScheduleSlot> _scheduleSlots = [
-    const ScheduleSlot(
-      time: '10:30',
-      period: 'AM',
-      description: 'Open citizen Q&A with ward engineers',
-    ),
-    const ScheduleSlot(
-      time: '11:30',
-      period: 'AM',
-      description: 'Ward infrastructure budget review',
-    ),
-    const ScheduleSlot(
-      time: '12:30',
-      period: 'PM',
-      description: 'On-the-spot grievance helpdesk',
-    ),
-  ];
+  List<ScheduleSlot> _scheduleSlots = [];
 
   @override
   void initState() {
     super.initState();
-    _loadEvent();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadEvent());
   }
 
   Future<void> _loadEvent() async {
-    try {
-      Map<String, dynamic>? evt;
-      if (widget.eventId != null &&
-          widget.eventId!.isNotEmpty &&
-          !widget.eventId!.startsWith('evt-')) {
-        final res = await ApiService.getEventById(widget.eventId!);
-        evt = res['event'] as Map<String, dynamic>?;
-      } else {
-        final res = await ApiService.getEvents();
-        final list = (res['events'] as List<dynamic>?) ?? [];
-        if (list.isNotEmpty) evt = list.first as Map<String, dynamic>;
+    final provider = context.read<EventProvider>();
+    Map<String, dynamic>? evt;
+    if (widget.eventId != null && widget.eventId!.isNotEmpty) {
+      await provider.fetchEventById(widget.eventId!);
+      evt = provider.selectedEvent;
+    } else {
+      await provider.fetchEvents();
+      if (provider.events.isNotEmpty) {
+        evt = provider.events.first;
       }
-      if (!mounted || evt == null) return;
-      final e = evt;
-      setState(() {
-        _loadedId = e['_id']?.toString();
-        _badgeLabel = (e['badgeLabel'] ?? _badgeLabel).toString();
-        _title = (e['title'] ?? _title).toString();
-        final start = (e['startTime'] ?? '').toString();
-        final end = (e['endTime'] ?? '').toString();
-        if (start.isNotEmpty) {
-          _dateTimeLine = end.isNotEmpty ? '$start \u2013 $end' : start;
-        }
-        _venue = (e['venue'] ?? _venue).toString();
-        _chairedBy = (e['chairedBy'] ?? _chairedBy).toString();
-        _entryNote = (e['entryNote'] ?? _entryNote).toString();
-        _description = (e['description'] ?? _description).toString();
-        _isRsvpConfirmed = e['isRsvped'] == true;
-        _addedToCalendar = e['isReminded'] == true;
-
-        final slots = (e['timeSlots'] as List<dynamic>?) ?? [];
-        if (slots.isNotEmpty) {
-          _scheduleSlots = slots.map((raw) {
-            final s = raw as Map<String, dynamic>;
-            return ScheduleSlot(
-              time: (s['time'] ?? s['range'] ?? '').toString(),
-              period: (s['period'] ?? '').toString(),
-              description: (s['activity'] ?? '').toString(),
-            );
-          }).toList();
-        }
-      });
-    } catch (_) {
-      // Keep fallback data
     }
+    if (!mounted || evt == null) return;
+    final e = evt;
+    setState(() {
+      _loadedId = e['_id']?.toString();
+      _badgeLabel = (e['badgeLabel'] ?? e['category'] ?? '').toString();
+      _title = (e['title'] ?? '').toString();
+      final start = (e['startTime'] ?? '').toString();
+      final end = (e['endTime'] ?? '').toString();
+      _dateTimeLine = end.isNotEmpty ? '$start \u2013 $end' : start;
+      _venue = (e['venue'] ?? '').toString();
+      _chairedBy = (e['chairedBy'] ?? '').toString();
+      _entryNote = (e['entryNote'] ?? '').toString();
+      _description = (e['description'] ?? '').toString();
+      _isRsvpConfirmed = e['isRsvped'] == true;
+      _addedToCalendar = e['isReminded'] == true;
+
+      final slots = (e['timeSlots'] as List<dynamic>?) ?? [];
+      _scheduleSlots = slots.map((raw) {
+        final s = raw as Map<String, dynamic>;
+        return ScheduleSlot(
+          time: (s['time'] ?? s['range'] ?? '').toString(),
+          period: (s['period'] ?? '').toString(),
+          description: (s['activity'] ?? '').toString(),
+        );
+      }).toList();
+    });
   }
 
   void _showSnack(BuildContext context, String message) {
@@ -129,78 +104,54 @@ class _EventDetailsPageState extends State<EventDetailsPage> {
   }
 
   Future<void> _toggleRsvp(BuildContext context) async {
-    if (_loadedId != null) {
-      try {
-        final res = await ApiService.toggleEventRsvp(_loadedId!);
-        if (!mounted) return;
-        setState(() => _isRsvpConfirmed = res['isRsvped'] == true);
-        _showSnack(
-          context,
-          (res['message'] as String?) ??
-              (_isRsvpConfirmed ? 'RSVP confirmed for $_title' : 'RSVP removed'),
-        );
-        return;
-      } on ApiException catch (e) {
-        if (!mounted) return;
-        _showSnack(context, e.message);
-        return;
-      }
+    if (_loadedId == null) return;
+    final provider = context.read<EventProvider>();
+    final res = await provider.toggleRsvp(_loadedId!);
+    if (!mounted) return;
+    if (res != null) {
+      setState(() => _isRsvpConfirmed = res['isRsvped'] == true);
+      _showSnack(
+        context,
+        (res['message'] as String?) ??
+            (_isRsvpConfirmed ? 'RSVP confirmed for $_title' : 'RSVP removed'),
+      );
+    } else {
+      _showSnack(context, provider.error ?? 'Failed to update RSVP');
     }
-    setState(() => _isRsvpConfirmed = !_isRsvpConfirmed);
-    _showSnack(
-      context,
-      _isRsvpConfirmed
-          ? 'RSVP confirmed for $_title'
-          : 'RSVP removed for $_title',
-    );
   }
 
   Future<void> _handleAddToCalendar(BuildContext context) async {
-    if (_loadedId != null) {
-      try {
-        final res = await ApiService.toggleEventReminder(_loadedId!);
-        if (!mounted) return;
-        setState(() => _addedToCalendar = res['isReminded'] == true);
-        _showSnack(
-          context,
-          (res['message'] as String?) ?? 'Calendar reminder updated',
-        );
-        return;
-      } on ApiException catch (e) {
-        if (!mounted) return;
-        _showSnack(context, e.message);
-        return;
-      }
+    if (_loadedId == null) return;
+    final provider = context.read<EventProvider>();
+    final res = await provider.toggleReminder(_loadedId!);
+    if (!mounted) return;
+    if (res != null) {
+      setState(() => _addedToCalendar = res['isReminded'] == true);
+      _showSnack(
+        context,
+        (res['message'] as String?) ?? 'Calendar reminder updated',
+      );
+    } else {
+      _showSnack(context, provider.error ?? 'Failed to update reminder');
     }
-    setState(() => _addedToCalendar = true);
-    _showSnack(
-      context,
-      'Added "$_title" to calendar',
-    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF1C1E22),
+      backgroundColor: const Color(0xFFF6F7FA),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
+            constraints: const BoxConstraints(maxWidth: double.infinity),
             child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              margin: EdgeInsets.zero,
               decoration: BoxDecoration(
                 color: _pageBg,
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.35),
-                    blurRadius: 24,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
+                borderRadius: BorderRadius.zero,
+                boxShadow: const [],
               ),
-              clipBehavior: Clip.antiAlias,
+              clipBehavior: Clip.none,
               child: Column(
                 children: [
                   Expanded(
@@ -289,7 +240,7 @@ class _EventDetailsPageState extends State<EventDetailsPage> {
                       'Ward 12 \u2022 Civic Event',
                       style: TextStyle(
                         color: Color(0xFFC7DFEE),
-                        fontSize: 11.5,
+                        fontSize: 13,
                         height: 1.2,
                       ),
                     ),
@@ -309,7 +260,7 @@ class _EventDetailsPageState extends State<EventDetailsPage> {
                   _badgeLabel,
                   style: const TextStyle(
                     color: _badgeTextPurple,
-                    fontSize: 11,
+                    fontSize: 13,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -331,7 +282,7 @@ class _EventDetailsPageState extends State<EventDetailsPage> {
             _dateTimeLine,
             style: const TextStyle(
               color: Color(0xFFCDE1EE),
-              fontSize: 12,
+              fontSize: 13.5,
             ),
           ),
         ],
@@ -403,7 +354,7 @@ class _EventDetailsPageState extends State<EventDetailsPage> {
             _description,
             style: const TextStyle(
               color: Color(0xFF4B5563),
-              fontSize: 12.5,
+              fontSize: 13.5,
               height: 1.45,
             ),
           ),
@@ -412,7 +363,7 @@ class _EventDetailsPageState extends State<EventDetailsPage> {
             'Schedule',
             style: TextStyle(
               color: _textPrimary,
-              fontSize: 12.5,
+              fontSize: 13.5,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -432,7 +383,7 @@ class _EventDetailsPageState extends State<EventDetailsPage> {
                       text: TextSpan(
                         style: const TextStyle(
                           fontFamily: 'monospace',
-                          fontSize: 11.5,
+                          fontSize: 13,
                           color: _deepTeal,
                         ),
                         children: [
@@ -454,7 +405,7 @@ class _EventDetailsPageState extends State<EventDetailsPage> {
                       slot.description,
                       style: const TextStyle(
                         color: Color(0xFF374151),
-                        fontSize: 12,
+                        fontSize: 13.5,
                         height: 1.35,
                       ),
                     ),
@@ -483,7 +434,7 @@ class _EventDetailsPageState extends State<EventDetailsPage> {
         label: Text(
           _isRsvpConfirmed ? 'RSVP Confirmed' : 'Confirm RSVP',
           style: const TextStyle(
-            fontSize: 13.5,
+            fontSize: 14.5,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -515,7 +466,7 @@ class _EventDetailsPageState extends State<EventDetailsPage> {
         label: Text(
           _addedToCalendar ? 'Added to calendar' : 'Add to calendar',
           style: const TextStyle(
-            fontSize: 13,
+            fontSize: 14,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -570,7 +521,7 @@ class _MetadataRow extends StatelessWidget {
                 label,
                 style: const TextStyle(
                   color: _textSecondary,
-                  fontSize: 11.5,
+                  fontSize: 13,
                 ),
               ),
               const SizedBox(height: 2),
@@ -578,7 +529,7 @@ class _MetadataRow extends StatelessWidget {
                 value,
                 style: const TextStyle(
                   color: _textPrimary,
-                  fontSize: 12.5,
+                  fontSize: 13.5,
                   fontWeight: FontWeight.w600,
                   height: 1.35,
                 ),
