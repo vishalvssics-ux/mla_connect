@@ -757,7 +757,6 @@ class AppHeader extends StatelessWidget {
             title,
             style: const TextStyle(
               color: Colors.white,
-              fontFamily: 'serif',
               fontSize: 29,
               height: 1.15,
             ),

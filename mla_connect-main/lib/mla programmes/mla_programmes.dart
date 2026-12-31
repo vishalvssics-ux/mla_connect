@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:mla_connect_/providers/mla_provider.dart';
+import 'package:mla_connect_/widgets/app_page_header.dart';
 import 'package:provider/provider.dart';
 
 
@@ -230,117 +231,46 @@ class _MlaProgrammesPageState extends State<MlaProgrammesPage> {
   }
 
   Widget _buildHeader(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [_deepTeal, _deepTealDark],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        DashboardTopBar(
+          showBack: true,
+          trailing: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5.5),
+            decoration: BoxDecoration(
+              color: const Color(0xFFEFF6FF),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: const Color(0xFFBFDBFE)),
+            ),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.account_balance_outlined,
+                  color: AppDashboardColors.primaryBlue,
+                  size: 13,
+                ),
+                SizedBox(width: 5),
+                Text(
+                  'MLA Desk',
+                  style: TextStyle(
+                    color: AppDashboardColors.primaryBlue,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
-      ),
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 22),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              InkWell(
-                onTap: () => Navigator.maybePop(context),
-                borderRadius: BorderRadius.circular(999),
-                child: Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.14),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.arrow_back,
-                    color: Colors.white,
-                    size: 17,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 11),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'NagarSeva',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w700,
-                        height: 1.2,
-                      ),
-                    ),
-                    SizedBox(height: 2),
-                    Text(
-                      'Constituency \u2022 Ward 12',
-                      style: TextStyle(
-                        color: Color(0xFFC7DFEE),
-                        fontSize: 13,
-                        height: 1.2,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5.5),
-                decoration: BoxDecoration(
-                  color: _badgeTeal,
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.2),
-                  ),
-                ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.account_balance_outlined,
-                      color: Color(0xFF9CD3F5),
-                      size: 12.5,
-                    ),
-                    SizedBox(width: 5),
-                    Text(
-                      'MLA Desk',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          const Text(
-            'MLA programmes',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 23,
-              fontWeight: FontWeight.w500,
-              letterSpacing: -0.3,
-            ),
-          ),
-          const SizedBox(height: 6),
-          const Text(
-            'Constituency outreach, MLALAD development works, and public darbar schedules.',
-            style: TextStyle(
-              color: Color(0xFFCDE1EE),
-              fontSize: 13.5,
-              height: 1.4,
-            ),
-          ),
-        ],
-      ),
+        const DashboardBannerCard(
+          title: 'MLA programmes',
+          subtitle:
+              'Constituency outreach, MLALAD development works, and public darbar schedules.',
+          icon: Icons.groups_outlined,
+        ),
+      ],
     );
   }
 
@@ -487,7 +417,6 @@ class _MlaProgrammesPageState extends State<MlaProgrammesPage> {
               Text(
                 item.topRightMeta,
                 style: const TextStyle(
-                  fontFamily: 'monospace',
                   color: _deepTeal,
                   fontSize: 13,
                   fontWeight: FontWeight.w600,

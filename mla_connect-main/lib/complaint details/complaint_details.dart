@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mla_connect_/navigation/main_shell.dart';
 import 'package:mla_connect_/providers/complaint_provider.dart';
+import 'package:mla_connect_/widgets/app_page_header.dart';
 import 'package:provider/provider.dart';
 
 
@@ -316,105 +317,42 @@ class _ComplaintDetailsPageState extends State<ComplaintDetailsPage> {
   }
 
   Widget _buildHeader(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [_deepTeal, _deepTealDark],
-        ),
-      ),
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 22),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              InkWell(
-                onTap: () => Navigator.maybePop(context),
-                borderRadius: BorderRadius.circular(999),
-                child: Container(
-                  width: 36,
-                  height: 36,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        DashboardTopBar(
+          showBack: true,
+          subtitle: _ticketId.isNotEmpty ? _ticketId : 'Grievance Ticket',
+          trailing: _status.isNotEmpty
+              ? Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.14),
-                    shape: BoxShape.circle,
+                    color: _statusBadgeBg,
+                    borderRadius: BorderRadius.circular(999),
                   ),
-                  child: const Icon(
-                    Icons.arrow_back,
-                    color: Colors.white,
-                    size: 17,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 11),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _ticketId,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w700,
-                        height: 1.2,
-                      ),
+                  child: Text(
+                    _status,
+                    style: const TextStyle(
+                      color: _statusBadgeText,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
                     ),
-                    const SizedBox(height: 2),
-                    const Text(
-                      'Ward 12 \u2022 Grievance Ticket',
-                      style: TextStyle(
-                        color: Color(0xFFC7DFEE),
-                        fontSize: 13,
-                        height: 1.2,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: _statusBadgeBg,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  _status,
-                  style: const TextStyle(
-                    color: _statusBadgeText,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
                   ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          Text(
-            _title,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 22,
-              fontWeight: FontWeight.w500,
-              height: 1.22,
-              letterSpacing: -0.3,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Category \u2022 $_category',
-            style: const TextStyle(
-              color: Color(0xFFCDE1EE),
-              fontSize: 13.5,
-            ),
-          ),
-        ],
-      ),
+                )
+              : null,
+        ),
+        DashboardBannerCard(
+          badgeText: _category.isNotEmpty ? _category : null,
+          title: _title.isNotEmpty ? _title : 'Complaint Details',
+          subtitle: _ticketId.isNotEmpty
+              ? 'Ticket $_ticketId \u2022 Grievance Redressal'
+              : 'Track grievance progress and officer updates.',
+          icon: Icons.assignment_outlined,
+        ),
+      ],
     );
   }
 

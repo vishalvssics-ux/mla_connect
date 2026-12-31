@@ -201,11 +201,24 @@ const getMyApplications = async (req, res, next) => {
   }
 };
 
+const deleteScheme = async (req, res, next) => {
+  try {
+    const scheme = await Scheme.findByIdAndDelete(req.params.id);
+    if (!scheme) {
+      return res.status(404).json({ success: false, message: 'Scheme not found' });
+    }
+    res.json({ success: true, message: 'Scheme deleted successfully' });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   getSchemes,
   getScholarships,
   getSchemeById,
   createScheme,
+  deleteScheme,
   applyForScheme,
   toggleSaveScheme,
   getMyApplications,

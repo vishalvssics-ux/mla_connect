@@ -5,6 +5,7 @@ const {
   getScholarships,
   getSchemeById,
   createScheme,
+  deleteScheme,
   applyForScheme,
   toggleSaveScheme,
   getMyApplications,
@@ -17,6 +18,7 @@ router.get('/scholarships', optionalAuth, getScholarships);
 router.get('/applications/me', protect, getMyApplications);
 router.get('/:id', optionalAuth, getSchemeById);
 router.post('/', protect, createScheme);
+router.delete('/:id', protect, deleteScheme);
 router.post('/:id/apply', protect, upload.array('documents', 5), applyForScheme);
 router.post('/:id/save', protect, toggleSaveScheme);
 

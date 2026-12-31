@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:mla_connect_/government%20scheme/government_scheme.dart';
 import 'package:mla_connect_/home%20dashboard/home_dashboard.dart';
+import 'package:mla_connect_/providers/complaint_provider.dart';
+import 'package:mla_connect_/providers/dashboard_provider.dart';
+import 'package:mla_connect_/providers/scheme_provider.dart';
 import 'package:mla_connect_/quick%20access/quick_access.dart';
 import 'package:mla_connect_/recent%20complaint%20page/recent_complaint.dart';
+import 'package:provider/provider.dart';
 
 class AppNavigation {
   AppNavigation._();
@@ -96,10 +100,22 @@ class _MainShellState extends State<MainShell> {
     super.dispose();
   }
 
+  void _refreshTabData(int index) {
+    if (!mounted) return;
+    if (index == AppNavigation.homeTab) {
+      context.read<DashboardProvider>().loadDashboard();
+    } else if (index == AppNavigation.complaintsTab) {
+      context.read<ComplaintProvider>().fetchComplaints();
+    } else if (index == AppNavigation.schemesTab) {
+      context.read<SchemeProvider>().fetchSchemes(kind: 'scheme');
+    }
+  }
+
   void _onExternalTabChanged() {
     final nextIndex = AppNavigation.tabIndex.value;
     if (mounted && nextIndex != _currentIndex) {
       setState(() => _currentIndex = nextIndex);
+      _refreshTabData(nextIndex);
     }
   }
 
@@ -110,6 +126,7 @@ class _MainShellState extends State<MainShell> {
     if (_currentIndex != index) {
       setState(() => _currentIndex = index);
     }
+    _refreshTabData(index);
   }
 
   @override

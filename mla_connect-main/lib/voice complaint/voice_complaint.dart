@@ -8,15 +8,18 @@ import 'package:mla_connect_/navigation/main_shell.dart';
 import 'package:mla_connect_/providers/auth_provider.dart';
 import 'package:mla_connect_/providers/complaint_provider.dart';
 import 'package:mla_connect_/providers/dashboard_provider.dart';
+import 'package:mla_connect_/widgets/app_page_header.dart';
 import 'package:provider/provider.dart';
+import 'package:speech_to_text/speech_to_text.dart';
 
 enum ComplaintType { text, voice }
 
 enum VoiceComplaintLanguage {
-  english('English', 'English', 'Recorded clip', 'Streetlights', 'Ward 12'),
+  english('English', 'English', 'en_IN', 'Recorded clip', 'Streetlights', 'Ward 12'),
   tamil(
     '\u0BA4\u0BAE\u0BBF\u0BB4\u0BCD',
     'Tamil',
+    'ta_IN',
     '\u0BAA\u0BA4\u0BBF\u0BB5\u0BC1 \u0B9A\u0BC6\u0BAF\u0BCD\u0BAF\u0BAA\u0BCD\u0BAA\u0B9F\u0BCD\u0B9F \u0B95\u0BBF\u0BB3\u0BBF\u0BAA\u0BCD',
     '\u0BA4\u0BC6\u0BB0\u0BC1\u0BB5\u0BBF\u0BB3\u0B95\u0BCD\u0B95\u0BC1\u0B95\u0BB3\u0BCD',
     '\u0BB5\u0BBE\u0BB0\u0BCD\u0B9F\u0BC1 12',
@@ -24,6 +27,7 @@ enum VoiceComplaintLanguage {
   malayalam(
     '\u0D2E\u0D32\u0D2F\u0D3E\u0D33\u0D02',
     'Malayalam',
+    'ml_IN',
     '\u0D31\u0D46\u0D15\u0D4D\u0D15\u0D4B\u0D7C\u0D21\u0D4D \u0D1A\u0D46\u0D2F\u0D4D\u0D24 \u0D15\u0D4D\u0D32\u0D3F\u0D2A\u0D4D\u0D2A\u0D4D',
     '\u0D24\u0D46\u0D30\u0D41\u0D35\u0D4D \u0D35\u0D3F\u0D33\u0D15\u0D4D\u0D15\u0D41\u0D15\u0D7E',
     '\u0D35\u0D3E\u0D7C\u0D21\u0D4D 12',
@@ -31,6 +35,7 @@ enum VoiceComplaintLanguage {
   hindi(
     '\u0939\u093F\u0928\u094D\u0926\u0940',
     'Hindi',
+    'hi_IN',
     '\u0930\u093F\u0915\u0949\u0930\u094D\u0921 \u0915\u0940 \u0917\u0908 \u0915\u094D\u0932\u093F\u092A',
     '\u0938\u094D\u091F\u094D\u0930\u0940\u091F\u0932\u093E\u0907\u091F\u094D\u0938',
     '\u0935\u093E\u0930\u094D\u0921 12',
@@ -39,6 +44,7 @@ enum VoiceComplaintLanguage {
   const VoiceComplaintLanguage(
     this.label,
     this.apiName,
+    this.localeId,
     this.clipPillLabel,
     this.detectedCategory,
     this.detectedWard,
@@ -46,6 +52,7 @@ enum VoiceComplaintLanguage {
 
   final String label;
   final String apiName;
+  final String localeId;
   final String clipPillLabel;
   final String detectedCategory;
   final String detectedWard;
@@ -85,6 +92,9 @@ class _ComplaintRegisterPageState
 
   final TextEditingController voiceTranscriptController =
       TextEditingController();
+
+  final SpeechToText _speech = SpeechToText();
+  bool _speechAvailable = false;
 
   final ImagePicker imagePicker = ImagePicker();
 
@@ -142,12 +152,12 @@ class _ComplaintRegisterPageState
   @override
   void initState() {
     super.initState();
-    voiceTranscriptController.text = transcripts[selectedLanguage]!;
   }
 
   @override
   void dispose() {
     recordTimer?.cancel();
+    _speech.stop();
 
     titleController.dispose();
     descriptionController.dispose();
@@ -169,10 +179,12 @@ class _ComplaintRegisterPageState
 
   // VOICE RECORDING
 
-  void toggleRecording() {
+  Future<void> toggleRecording() async {
     if (isRecording) {
       recordTimer?.cancel();
+      await _speech.stop();
 
+      if (!mounted) return;
       setState(() {
         isRecording = false;
       });
@@ -180,15 +192,80 @@ class _ComplaintRegisterPageState
       return;
     }
 
+    if (!_speechAvailable) {
+      _speechAvailable = await _speech.initialize(
+        onStatus: (status) {
+          if ((status == 'done' || status == 'notListening') &&
+              mounted &&
+              isRecording) {
+            recordTimer?.cancel();
+            setState(() => isRecording = false);
+          }
+        },
+        onError: (error) {
+          if (mounted && isRecording) {
+            recordTimer?.cancel();
+            setState(() => isRecording = false);
+            showMessage('Voice error: ${error.errorMsg}');
+          }
+        },
+      );
+    }
+
+    if (!mounted) return;
     setState(() {
       isRecording = true;
       elapsedSeconds = 0;
       registeredTicket = null;
+      voiceTranscriptController.clear();
     });
+
+    if (_speechAvailable) {
+      String? resolvedLocaleId;
+      try {
+        final locales = await _speech.locales();
+        final wanted = selectedLanguage.localeId.toLowerCase();
+        final langPrefix = wanted.split('_').first;
+        final exact = locales.where((l) => l.localeId.toLowerCase() == wanted);
+        if (exact.isNotEmpty) {
+          resolvedLocaleId = exact.first.localeId;
+        } else {
+          final prefixMatch = locales.where(
+            (l) => l.localeId.toLowerCase().startsWith(langPrefix),
+          );
+          if (prefixMatch.isNotEmpty) {
+            resolvedLocaleId = prefixMatch.first.localeId;
+          }
+        }
+      } catch (_) {}
+
+      await _speech.listen(
+        localeId: resolvedLocaleId,
+        listenFor: const Duration(minutes: 2),
+        pauseFor: const Duration(seconds: 30),
+        listenOptions: SpeechListenOptions(
+          partialResults: true,
+          listenMode: ListenMode.dictation,
+        ),
+        onResult: (result) {
+          if (!mounted) return;
+          setState(() {
+            voiceTranscriptController.text = result.recognizedWords;
+            voiceTranscriptController.selection = TextSelection.fromPosition(
+              TextPosition(offset: voiceTranscriptController.text.length),
+            );
+          });
+        },
+      );
+    } else {
+      showMessage(
+        'Microphone speech recognition unavailable. You can type in Transcript Preview below.',
+      );
+    }
 
     recordTimer = Timer.periodic(
       const Duration(seconds: 1),
-      (timer) {
+      (timer) async {
         if (!mounted) {
           timer.cancel();
           return;
@@ -196,7 +273,9 @@ class _ComplaintRegisterPageState
 
         if (elapsedSeconds >= 120) {
           timer.cancel();
+          await _speech.stop();
 
+          if (!mounted) return;
           setState(() {
             isRecording = false;
           });
@@ -213,16 +292,19 @@ class _ComplaintRegisterPageState
     );
   }
 
-  void reRecord() {
+  Future<void> reRecord() async {
     recordTimer?.cancel();
+    await _speech.stop();
 
+    if (!mounted) return;
     setState(() {
       isRecording = false;
       elapsedSeconds = 0;
       registeredTicket = null;
+      voiceTranscriptController.clear();
     });
 
-    toggleRecording();
+    await toggleRecording();
   }
 
   // IMAGE UPLOAD
@@ -371,6 +453,11 @@ class _ComplaintRegisterPageState
         showMessage('Please stop recording before submitting');
         return;
       }
+
+      if (voiceTranscriptController.text.trim().isEmpty) {
+        showMessage('Please speak or type your complaint in Transcript Preview');
+        return;
+      }
     }
 
     recordTimer?.cancel();
@@ -423,6 +510,7 @@ class _ComplaintRegisterPageState
       await dashboardProvider.loadDashboard();
       if (!mounted) return;
       showMessage('Complaint registered successfully: $ticket');
+      AppNavigation.switchTab(context, AppNavigation.homeTab);
     } else {
       showMessage(complaintProvider.error ?? 'Failed to register complaint');
     }
@@ -568,91 +656,22 @@ class _ComplaintRegisterPageState
   // HEADER
 
   Widget buildHeader() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 24),
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [navy, darkNavy],
+    final ward = context.watch<AuthProvider>().ward;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        DashboardTopBar(
+          showBack: true,
+          subtitle: ward.isNotEmpty ? '$ward \u2022 Public Grievance' : null,
+          showNotificationBell: true,
         ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              InkWell(
-                onTap: () => Navigator.maybePop(context),
-                child: const Icon(
-                  Icons.arrow_back,
-                  color: Colors.white,
-                  size: 23,
-                ),
-              ),
-
-              const SizedBox(width: 14),
-
-              Expanded(
-                child: Column(
-                  crossAxisAlignment:
-                      CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'NagarSeva',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
-                      ),
-                    ),
-
-                    Text(
-                      context.watch<AuthProvider>().ward.isNotEmpty
-                          ? '${context.watch<AuthProvider>().ward} \u2022 Public Grievance'
-                          : 'Public Grievance',
-                      style: const TextStyle(
-                        color: Color(0xFFC7DFEE),
-                        fontSize: 13,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              const Icon(
-                Icons.account_balance_outlined,
-                color: Colors.white,
-                size: 25,
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 24),
-
-          const Text(
-            'Register a Complaint',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 24,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-
-          const SizedBox(height: 7),
-
-          const Text(
-            'Connect with your local authority and report '
-            'your problems easily.',
-            style: TextStyle(
-              color: Color(0xFFCDE1EE),
-              fontSize: 13.5,
-              height: 1.5,
-            ),
-          ),
-        ],
-      ),
+        const DashboardBannerCard(
+          title: 'Register a Complaint',
+          subtitle:
+              'Connect with your local authority and report your problems easily.',
+          icon: Icons.report_problem_outlined,
+        ),
+      ],
     );
   }
 
@@ -910,7 +929,6 @@ class _ComplaintRegisterPageState
               onTap: () {
                 setState(() {
                   selectedLanguage = lang;
-                  voiceTranscriptController.text = transcripts[lang] ?? '';
                 });
               },
               borderRadius: BorderRadius.circular(30),
@@ -1161,7 +1179,6 @@ class _ComplaintRegisterPageState
               Text(
                 formattedTimer,
                 style: const TextStyle(
-                  fontFamily: 'monospace',
                   fontSize: 20,
                   fontWeight: FontWeight.bold,
                   color: textPrimary,
@@ -1255,24 +1272,46 @@ class _ComplaintRegisterPageState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
-              Icon(
+              const Icon(
                 Icons.text_snippet_outlined,
                 color: navy,
                 size: 20,
               ),
 
-              SizedBox(width: 8),
+              const SizedBox(width: 8),
 
-              Text(
-                'Transcript Preview',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                  color: textPrimary,
+              const Expanded(
+                child: Text(
+                  'Transcript Preview',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                    color: textPrimary,
+                  ),
                 ),
               ),
+
+              if (isRecording)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFDCFCE7),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: const Text(
+                    'Listening...',
+                    style: TextStyle(
+                      color: Color(0xFF15803D),
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
             ],
           ),
 

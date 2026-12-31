@@ -44,11 +44,11 @@ class NagarSevaApp extends StatelessWidget {
       ],
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
-        title: 'NagarSeva',
+        title: 'MLA Connect',
         theme: baseTheme.copyWith(
-          textTheme: GoogleFonts.poppinsTextTheme(baseTheme.textTheme),
+          textTheme: GoogleFonts.latoTextTheme(baseTheme.textTheme),
           primaryTextTheme:
-              GoogleFonts.poppinsTextTheme(baseTheme.primaryTextTheme),
+              GoogleFonts.latoTextTheme(baseTheme.primaryTextTheme),
         ),
         home: const SplashScreen(),
       ),
@@ -781,7 +781,6 @@ class AppHeader extends StatelessWidget {
             title,
             style: const TextStyle(
               color: Colors.white,
-              fontFamily: 'serif',
               fontSize: 29,
               height: 1.15,
             ),

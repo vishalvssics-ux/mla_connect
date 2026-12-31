@@ -301,7 +301,6 @@ class _SecureAuthenticationPageState extends State<SecureAuthenticationPage> {
           const Text(
             'Secure authentication',
             style: TextStyle(
-              fontFamily: 'Georgia',
               color: Colors.white,
               fontSize: 28,
               fontWeight: FontWeight.w500,

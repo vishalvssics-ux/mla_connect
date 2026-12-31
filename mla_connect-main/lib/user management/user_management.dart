@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:mla_connect_/main.dart';
 import 'package:mla_connect_/navigation/main_shell.dart';
 import 'package:mla_connect_/providers/auth_provider.dart';
-import 'package:mla_connect_/services/api_client.dart';
 import 'package:mla_connect_/services/api_service.dart';
 import 'package:provider/provider.dart';
 

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:mla_connect_/navigation/main_shell.dart';
 import 'package:mla_connect_/providers/mla_provider.dart';
+import 'package:mla_connect_/widgets/app_page_header.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 
 class HelplineItem {
@@ -75,14 +77,38 @@ class _EmergencyContactsPageState extends State<EmergencyContactsPage> {
     }).toList();
   }
 
-  void _triggerCall(BuildContext context, String label, String number) {
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Dialling $label ($number)...'),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+  Future<void> _triggerCall(
+    BuildContext context,
+    String label,
+    String number,
+  ) async {
+    final cleanNumber = number.replaceAll(RegExp(r'[^0-9+]'), '');
+    final uri = Uri(scheme: 'tel', path: cleanNumber);
+    try {
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (!launched && context.mounted) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Unable to open dialer for $label ($number)'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Dialling $label ($number)...'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
   }
 
   @override
@@ -155,114 +181,45 @@ class _EmergencyContactsPageState extends State<EmergencyContactsPage> {
   }
 
   Widget _buildHeader(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [_deepTeal, _deepTealDark],
-        ),
-      ),
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 22),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              InkWell(
-                onTap: () => Navigator.maybePop(context),
-                borderRadius: BorderRadius.circular(999),
-                child: Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.14),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.arrow_back,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        DashboardTopBar(
+          showBack: true,
+          trailing: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5.5),
+            decoration: BoxDecoration(
+              color: _sosRed,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.emergency_rounded,
+                  color: Colors.white,
+                  size: 13,
+                ),
+                SizedBox(width: 4),
+                Text(
+                  '24x7',
+                  style: TextStyle(
                     color: Colors.white,
-                    size: 17,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-              ),
-              const SizedBox(width: 11),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'NagarSeva',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w700,
-                        height: 1.2,
-                      ),
-                    ),
-                    SizedBox(height: 2),
-                    Text(
-                      'Ward 12 \u2022 Rapid Response',
-                      style: TextStyle(
-                        color: Color(0xFFC7DFEE),
-                        fontSize: 13,
-                        height: 1.2,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5.5),
-                decoration: BoxDecoration(
-                  color: _sosRed,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.emergency_rounded,
-                      color: Colors.white,
-                      size: 12.5,
-                    ),
-                    SizedBox(width: 4),
-                    Text(
-                      '24x7',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          const Text(
-            'Emergency contacts',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 23,
-              fontWeight: FontWeight.w500,
-              letterSpacing: -0.3,
+              ],
             ),
           ),
-          const SizedBox(height: 6),
-          const Text(
-            'One-tap access to national emergency lines and Ward 12 civic control rooms.',
-            style: TextStyle(
-              color: Color(0xFFCDE1EE),
-              fontSize: 13.5,
-              height: 1.4,
-            ),
-          ),
-        ],
-      ),
+        ),
+        const DashboardBannerCard(
+          title: 'Emergency contacts',
+          subtitle:
+              'One-tap access to national emergency lines and civic control rooms.',
+          icon: Icons.emergency_outlined,
+        ),
+      ],
     );
   }
 

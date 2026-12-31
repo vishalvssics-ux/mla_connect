@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mla_connect_/navigation/main_shell.dart';
 import 'package:mla_connect_/providers/scheme_provider.dart';
+import 'package:mla_connect_/widgets/app_page_header.dart';
 import 'package:provider/provider.dart';
 
 
@@ -182,104 +183,40 @@ class _SchemeScholarshipDetailPageState
   }
 
   Widget _buildHeader(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [_deepTeal, _deepTealDark],
-        ),
-      ),
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 22),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              InkWell(
-                onTap: () => Navigator.maybePop(context),
-                borderRadius: BorderRadius.circular(999),
-                child: Container(
-                  width: 36,
-                  height: 36,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        DashboardTopBar(
+          showBack: true,
+          trailing: _badgeLabel.isNotEmpty
+              ? Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 4.5,
+                  ),
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.14),
-                    shape: BoxShape.circle,
+                    color: _badgeLavender,
+                    borderRadius: BorderRadius.circular(999),
                   ),
-                  child: const Icon(
-                    Icons.arrow_back,
-                    color: Colors.white,
-                    size: 17,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 11),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'NagarSeva',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w700,
-                        height: 1.2,
-                      ),
+                  child: Text(
+                    _badgeLabel,
+                    style: const TextStyle(
+                      color: _badgeTextPurple,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
                     ),
-                    SizedBox(height: 2),
-                    Text(
-                      'Education & Welfare',
-                      style: TextStyle(
-                        color: Color(0xFFC7DFEE),
-                        fontSize: 13,
-                        height: 1.2,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 11,
-                  vertical: 4.5,
-                ),
-                decoration: BoxDecoration(
-                  color: _badgeLavender,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  _badgeLabel,
-                  style: const TextStyle(
-                    color: _badgeTextPurple,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
                   ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          Text(
-            _title,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 23,
-              fontWeight: FontWeight.w500,
-              letterSpacing: -0.3,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            _subtitle,
-            style: const TextStyle(
-              color: Color(0xFFCDE1EE),
-              fontSize: 13.5,
-            ),
-          ),
-        ],
-      ),
+                )
+              : null,
+        ),
+        DashboardBannerCard(
+          title: _title.isNotEmpty ? _title : 'Scheme Details',
+          subtitle: _subtitle.isNotEmpty
+              ? _subtitle
+              : 'Review benefits, eligibility criteria, and required documents.',
+          icon: Icons.workspace_premium_outlined,
+        ),
+      ],
     );
   }
 

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:mla_connect_/navigation/main_shell.dart';
 import 'package:mla_connect_/providers/mla_provider.dart';
+import 'package:mla_connect_/widgets/app_page_header.dart';
 import 'package:provider/provider.dart';
 
 
@@ -36,6 +38,7 @@ class _ToofanAlertPageState extends State<ToofanAlertPage> {
   static const Color _fieldFill = Color(0xFFF4F6FA);
 
   final TextEditingController _localityController = TextEditingController();
+  final TextEditingController _dateObservedController = TextEditingController();
   final TextEditingController _timeObservedController = TextEditingController();
   final TextEditingController _observationController = TextEditingController();
 
@@ -49,9 +52,40 @@ class _ToofanAlertPageState extends State<ToofanAlertPage> {
   @override
   void dispose() {
     _localityController.dispose();
+    _dateObservedController.dispose();
     _timeObservedController.dispose();
     _observationController.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: now,
+      firstDate: DateTime(now.year - 1),
+      lastDate: DateTime(now.year + 1),
+    );
+    if (picked != null && mounted) {
+      final y = picked.year.toString();
+      final m = picked.month.toString().padLeft(2, '0');
+      final d = picked.day.toString().padLeft(2, '0');
+      setState(() {
+        _dateObservedController.text = '$d-$m-$y';
+      });
+    }
+  }
+
+  Future<void> _pickTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.now(),
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _timeObservedController.text = picked.format(context);
+      });
+    }
   }
 
   void _showSnack(BuildContext context, String message) {
@@ -89,11 +123,18 @@ class _ToofanAlertPageState extends State<ToofanAlertPage> {
 
   Future<void> _handleSendAlert(BuildContext context) async {
     final locality = _localityController.text.trim();
+    final dateObserved = _dateObservedController.text.trim();
     final timeObserved = _timeObservedController.text.trim();
     final observation = _observationController.text.trim();
 
-    if (locality.isEmpty || timeObserved.isEmpty || observation.isEmpty) {
-      _showSnack(context, 'Please fill locality, time observed, and details');
+    if (locality.isEmpty ||
+        dateObserved.isEmpty ||
+        timeObserved.isEmpty ||
+        observation.isEmpty) {
+      _showSnack(
+        context,
+        'Please fill locality, date, time observed, and details',
+      );
       return;
     }
 
@@ -102,7 +143,7 @@ class _ToofanAlertPageState extends State<ToofanAlertPage> {
     final res = await provider.submitToofanAlert(
       activityType: _selectedActivity.label,
       locality: locality,
-      timeObserved: timeObserved,
+      timeObserved: '$dateObserved \u2022 $timeObserved',
       observation: observation,
       isAnonymous: _keepAnonymous,
       media: _attachedMedia,
@@ -112,6 +153,7 @@ class _ToofanAlertPageState extends State<ToofanAlertPage> {
     if (res != null) {
       final alertId = (res['alert'] as Map<String, dynamic>?)?['alertId'];
       _localityController.clear();
+      _dateObservedController.clear();
       _timeObservedController.clear();
       _observationController.clear();
       setState(() {
@@ -124,6 +166,7 @@ class _ToofanAlertPageState extends State<ToofanAlertPage> {
             ? '${res['message']} ($alertId)'
             : (res['message'] as String?) ?? 'Confidential alert sent',
       );
+      AppNavigation.switchTab(context, AppNavigation.homeTab);
     } else {
       _showSnack(context, provider.error ?? 'Failed to send alert');
     }
@@ -165,8 +208,6 @@ class _ToofanAlertPageState extends State<ToofanAlertPage> {
                                 _buildReportDetailsCard(context),
                                 const SizedBox(height: 16),
                                 _buildSendAlertButton(context),
-                                const SizedBox(height: 10),
-                                _buildHelplineButton(context),
                               ],
                             ),
                           ),
@@ -185,114 +226,45 @@ class _ToofanAlertPageState extends State<ToofanAlertPage> {
   }
 
   Widget _buildHeader(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [_deepTeal, _deepTealDark],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        DashboardTopBar(
+          showBack: true,
+          trailing: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: _lavenderBadgeBg,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.lock_outline_rounded,
+                  color: _lavenderBadgeText,
+                  size: 13,
+                ),
+                SizedBox(width: 4),
+                Text(
+                  'Confidential',
+                  style: TextStyle(
+                    color: _lavenderBadgeText,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
-      ),
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 22),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              InkWell(
-                onTap: () => Navigator.maybePop(context),
-                borderRadius: BorderRadius.circular(999),
-                child: Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.14),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.arrow_back,
-                    color: Colors.white,
-                    size: 17,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 11),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'NagarSeva',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w700,
-                        height: 1.2,
-                      ),
-                    ),
-                    SizedBox(height: 2),
-                    Text(
-                      'Ward 12 \u2022 Anti-Drug Cell',
-                      style: TextStyle(
-                        color: Color(0xFFC7DFEE),
-                        fontSize: 13,
-                        height: 1.2,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: _lavenderBadgeBg,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.lock_outline_rounded,
-                      color: _lavenderBadgeText,
-                      size: 12.5,
-                    ),
-                    SizedBox(width: 4),
-                    Text(
-                      'Confidential',
-                      style: TextStyle(
-                        color: _lavenderBadgeText,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          const Text(
-            'Toofan alert',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 23,
-              fontWeight: FontWeight.w500,
-              letterSpacing: -0.3,
-            ),
-          ),
-          const SizedBox(height: 6),
-          const Text(
-            'Report drug dealing or suspicious activity in your locality directly to your MLA.',
-            style: TextStyle(
-              color: Color(0xFFCDE1EE),
-              fontSize: 13.5,
-              height: 1.4,
-            ),
-          ),
-        ],
-      ),
+        const DashboardBannerCard(
+          title: 'Toofan alert',
+          subtitle:
+              'Report drug dealing or suspicious activity in your locality directly to your MLA.',
+          icon: Icons.shield_outlined,
+        ),
+      ],
     );
   }
 
@@ -433,7 +405,7 @@ class _ToofanAlertPageState extends State<ToofanAlertPage> {
           ),
           const SizedBox(height: 13),
           const Text(
-            'Usual time observed',
+            'Date & time observed',
             style: TextStyle(
               color: _textPrimary,
               fontSize: 13.5,
@@ -441,9 +413,84 @@ class _ToofanAlertPageState extends State<ToofanAlertPage> {
             ),
           ),
           const SizedBox(height: 7),
-          _buildInputBox(
-            controller: _timeObservedController,
-            prefixIcon: Icons.schedule_outlined,
+          Row(
+            children: [
+              Expanded(
+                child: TextFormField(
+                  controller: _dateObservedController,
+                  readOnly: true,
+                  onTap: _pickDate,
+                  style: const TextStyle(
+                    color: _textPrimary,
+                    fontSize: 13.5,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: 'Select date',
+                    hintStyle: const TextStyle(
+                      color: _textSecondary,
+                      fontSize: 13,
+                    ),
+                    prefixIcon: const Icon(
+                      Icons.calendar_today_outlined,
+                      size: 17,
+                      color: _textSecondary,
+                    ),
+                    filled: true,
+                    fillColor: _fieldFill,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 12,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(color: Color(0xFFDCE2EC)),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(color: Color(0xFFDCE2EC)),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextFormField(
+                  controller: _timeObservedController,
+                  readOnly: true,
+                  onTap: _pickTime,
+                  style: const TextStyle(
+                    color: _textPrimary,
+                    fontSize: 13.5,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: 'Select time',
+                    hintStyle: const TextStyle(
+                      color: _textSecondary,
+                      fontSize: 13,
+                    ),
+                    prefixIcon: const Icon(
+                      Icons.schedule_outlined,
+                      size: 17,
+                      color: _textSecondary,
+                    ),
+                    filled: true,
+                    fillColor: _fieldFill,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 12,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(color: Color(0xFFDCE2EC)),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(color: Color(0xFFDCE2EC)),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 13),
           const Text(
@@ -610,33 +657,6 @@ class _ToofanAlertPageState extends State<ToofanAlertPage> {
           backgroundColor: _deepTeal,
           foregroundColor: Colors.white,
           elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(999),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHelplineButton(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      height: 44,
-      child: OutlinedButton.icon(
-        onPressed: () =>
-            _showSnack(context, 'Dialling Anti-Drug Helpline 1933...'),
-        icon: const Icon(Icons.phone_outlined, size: 17),
-        label: const Text(
-          'Call Anti-Drug Helpline 1933',
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        style: OutlinedButton.styleFrom(
-          foregroundColor: _deepTeal,
-          backgroundColor: Colors.white,
-          side: const BorderSide(color: Color(0xFFDCE2EC)),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(999),
           ),

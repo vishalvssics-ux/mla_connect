@@ -5,6 +5,7 @@ const {
   getEventCalendar,
   getEventById,
   createEvent,
+  deleteEvent,
   toggleRsvp,
   toggleReminder,
 } = require('../controllers/eventController');
@@ -14,6 +15,7 @@ router.get('/', optionalAuth, getEvents);
 router.get('/calendar', optionalAuth, getEventCalendar);
 router.get('/:id', optionalAuth, getEventById);
 router.post('/', protect, createEvent);
+router.delete('/:id', protect, deleteEvent);
 router.post('/:id/rsvp', protect, toggleRsvp);
 router.post('/:id/reminder', protect, toggleReminder);
 

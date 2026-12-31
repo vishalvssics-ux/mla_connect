@@ -64,7 +64,9 @@ const createToofanAlert = async (req, res, next) => {
 const getToofanAlerts = async (req, res, next) => {
   try {
     const filter =
-      req.user.role === 'admin' || req.user.role === 'mla'
+      req.query.all === 'true' ||
+      req.user.role === 'admin' ||
+      req.user.role === 'mla'
         ? {}
         : { reporter: req.user._id };
 

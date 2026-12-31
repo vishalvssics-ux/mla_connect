@@ -170,7 +170,6 @@ class WelcomeScreen extends StatelessWidget {
                                           style: TextStyle(
                                             color: Colors.white,
                                             fontSize: 32,
-                                            fontFamily: 'serif',
                                             fontWeight: FontWeight.w400,
                                           ),
                                         ),

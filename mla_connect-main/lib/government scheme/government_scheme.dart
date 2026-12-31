@@ -3,6 +3,7 @@ import 'package:mla_connect_/navigation/main_shell.dart';
 import 'package:mla_connect_/notification/notification_page.dart';
 import 'package:mla_connect_/providers/scheme_provider.dart';
 import 'package:mla_connect_/schemes&scholarship/schems_scholarship.dart';
+import 'package:mla_connect_/widgets/app_page_header.dart';
 import 'package:provider/provider.dart';
 
 
@@ -212,98 +213,17 @@ class _GovernmentSchemesPageState extends State<GovernmentSchemesPage> {
   }
 
   Widget _buildHeader(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [_deepTeal, _deepTealDark],
+    return const Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        DashboardTopBar(showNotificationBell: true),
+        DashboardBannerCard(
+          title: 'Government schemes',
+          subtitle:
+              'Explore municipal and central welfare programs, check eligibility, and apply online.',
+          icon: Icons.account_balance_wallet_outlined,
         ),
-      ),
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 22),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.14),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.account_balance,
-                  color: Colors.white,
-                  size: 18,
-                ),
-              ),
-              const SizedBox(width: 11),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'NagarSeva',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w700,
-                        height: 1.2,
-                      ),
-                    ),
-                    SizedBox(height: 2),
-                    Text(
-                      'Ward 12 \u2022 Welfare Portal',
-                      style: TextStyle(
-                        color: Color(0xFFC7DFEE),
-                        fontSize: 13,
-                        height: 1.2,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              _HeaderCircleButton(
-                icon: Icons.accessibility_new_rounded,
-                onTap: () => _showSnack(context, 'Accessibility options opened'),
-              ),
-              const SizedBox(width: 8),
-              _HeaderCircleButton(
-                icon: Icons.notifications_none_rounded,
-                showDot: true,
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const NotificationsPage(),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          const Text(
-            'Government schemes',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 23,
-              fontWeight: FontWeight.w500,
-              letterSpacing: -0.3,
-            ),
-          ),
-          const SizedBox(height: 6),
-          const Text(
-            'Explore municipal and central welfare programs, check eligibility, and apply online.',
-            style: TextStyle(
-              color: Color(0xFFCDE1EE),
-              fontSize: 13.5,
-              height: 1.4,
-            ),
-          ),
-        ],
-      ),
+      ],
     );
   }
 

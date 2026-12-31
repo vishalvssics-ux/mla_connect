@@ -164,11 +164,24 @@ const toggleProgrammeParticipation = async (req, res, next) => {
   }
 };
 
+const deleteMlaProgramme = async (req, res, next) => {
+  try {
+    const programme = await MlaProgramme.findByIdAndDelete(req.params.id);
+    if (!programme) {
+      return res.status(404).json({ success: false, message: 'Programme not found' });
+    }
+    res.json({ success: true, message: 'Programme deleted successfully' });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   getMlaOffice,
   sendMlaMessage,
   getMyMlaMessages,
   getMlaProgrammes,
   createMlaProgramme,
+  deleteMlaProgramme,
   toggleProgrammeParticipation,
 };

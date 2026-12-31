@@ -2,12 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:mla_connect_/providers/auth_provider.dart';
 import 'package:mla_connect_/providers/dashboard_provider.dart';
 import 'package:mla_connect_/providers/notification_provider.dart';
+import 'package:mla_connect_/widgets/app_page_header.dart';
 import 'package:provider/provider.dart';
 import 'package:mla_connect_/emergency%20contact/emergency_contact.dart';
-import 'package:mla_connect_/event%20&%20date/event_date.dart';
 import 'package:mla_connect_/important%20message/important_message.dart';
 import 'package:mla_connect_/logout%20page/logout_page.dart';
-import 'package:mla_connect_/mla%20contact/mla_contact.dart';
 import 'package:mla_connect_/mla%20programmes/mla_programmes.dart';
 import 'package:mla_connect_/navigation/main_shell.dart';
 import 'package:mla_connect_/notification/notification_page.dart';
@@ -17,7 +16,6 @@ import 'package:mla_connect_/services/api_client.dart';
 import 'package:mla_connect_/toofan%20alert/toofan_alert.dart';
 import 'package:mla_connect_/upcoming%20event/upcoming_event.dart';
 import 'package:mla_connect_/user%20profile/user_profile.dart';
-import 'package:mla_connect_/voice%20complaint/voice_complaint.dart';
 
 
 
@@ -118,114 +116,32 @@ class _QuickAccessMenuPageState extends State<QuickAccessMenuPage> {
   }
 
   Widget _buildHeader(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [_deepTeal, _deepTealDark],
+    return const Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        DashboardTopBar(showNotificationBell: true),
+        DashboardBannerCard(
+          title: 'Quick access menu',
+          subtitle:
+              'Jump directly to civic services, emergency helplines, and account settings.',
+          icon: Icons.grid_view_rounded,
         ),
-      ),
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 22),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.14),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.account_balance,
-                  color: Colors.white,
-                  size: 18,
-                ),
-              ),
-              const SizedBox(width: 11),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'NagarSeva',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w700,
-                        height: 1.2,
-                      ),
-                    ),
-                    SizedBox(height: 2),
-                    Text(
-                      'Ward 12 \u2022 Shivaji Nagar',
-                      style: TextStyle(
-                        color: Color(0xFFC7DFEE),
-                        fontSize: 13,
-                        height: 1.2,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              _HeaderCircleButton(
-                icon: Icons.accessibility_new_rounded,
-                onTap: () => _showSnack(context, 'Accessibility options opened'),
-              ),
-              const SizedBox(width: 8),
-              _HeaderCircleButton(
-                icon: Icons.notifications_none_rounded,
-                showDot: true,
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const NotificationsPage(),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          const Text(
-            'Quick access menu',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 23,
-              fontWeight: FontWeight.w500,
-              letterSpacing: -0.3,
-            ),
-          ),
-          const SizedBox(height: 6),
-          const Text(
-            'Jump directly to civic services, emergency helplines, and account settings.',
-            style: TextStyle(
-              color: Color(0xFFCDE1EE),
-              fontSize: 13.5,
-              height: 1.4,
-            ),
-          ),
-        ],
-      ),
+      ],
     );
   }
 
   Widget _buildCivicServicesGrid(BuildContext context) {
+    final announcementsCount =
+        context.watch<DashboardProvider>().announcements.length;
     final tiles = [
       _ServiceTileData(
-        icon: Icons.add_circle_outline_rounded,
-        title: 'File complaint',
-        subtitle: 'Report ward issue',
-        onTap: () =>
-            AppNavigation.switchTab(context, AppNavigation.complaintsTab),
-      ),
-      _ServiceTileData(
-        icon: Icons.campaign_outlined,
+        icon: Icons.campaign_rounded,
+        iconColor: const Color(0xFF0A4DA2),
+        iconBgColor: const Color(0xFFE0F2FE),
         title: 'Announcements',
-        subtitle: '4 active notices',
+        subtitle: announcementsCount > 0
+            ? '$announcementsCount active notices'
+            : 'Ward civic notices',
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(
@@ -234,7 +150,9 @@ class _QuickAccessMenuPageState extends State<QuickAccessMenuPage> {
         ),
       ),
       _ServiceTileData(
-        icon: Icons.calendar_today_outlined,
+        icon: Icons.event_available_rounded,
+        iconColor: const Color(0xFF6D28D9),
+        iconBgColor: const Color(0xFFEDE9FE),
         title: 'Upcoming events',
         subtitle: 'Townhalls & camps',
         onTap: () => Navigator.push(
@@ -246,6 +164,8 @@ class _QuickAccessMenuPageState extends State<QuickAccessMenuPage> {
       ),
       _ServiceTileData(
         icon: Icons.emergency_rounded,
+        iconColor: const Color(0xFFDC2626),
+        iconBgColor: const Color(0xFFFEE2E2),
         title: 'Emergency SOS',
         subtitle: '24x7 helplines',
         isEmergency: true,
@@ -257,14 +177,18 @@ class _QuickAccessMenuPageState extends State<QuickAccessMenuPage> {
         ),
       ),
       _ServiceTileData(
-        icon: Icons.account_balance_wallet_outlined,
+        icon: Icons.account_balance_wallet_rounded,
+        iconColor: const Color(0xFF15803D),
+        iconBgColor: const Color(0xFFDCFCE7),
         title: 'Govt schemes',
         subtitle: 'Welfare benefits',
         onTap: () =>
             AppNavigation.switchTab(context, AppNavigation.schemesTab),
       ),
       _ServiceTileData(
-        icon: Icons.school_outlined,
+        icon: Icons.school_rounded,
+        iconColor: const Color(0xFF0A4DA2),
+        iconBgColor: const Color(0xFFDBEAFE),
         title: 'Scholarships',
         subtitle: 'Student grants',
         onTap: () => Navigator.push(
@@ -275,29 +199,9 @@ class _QuickAccessMenuPageState extends State<QuickAccessMenuPage> {
         ),
       ),
       _ServiceTileData(
-        icon: Icons.mic_none_rounded,
-        title: 'Voice complaint',
-        subtitle: 'Speak in EN/HI/MR',
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => const ComplaintRegisterPage(),
-          ),
-        ),
-      ),
-      _ServiceTileData(
-        icon: Icons.support_agent_outlined,
-        title: 'Contact MLA',
-        subtitle: 'Office & petitions',
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => const ContactMlaOfficePage(),
-          ),
-        ),
-      ),
-      _ServiceTileData(
-        icon: Icons.groups_outlined,
+        icon: Icons.groups_rounded,
+        iconColor: const Color(0xFFD97706),
+        iconBgColor: const Color(0xFFFEF3C7),
         title: 'MLA programmes',
         subtitle: 'Ward initiatives',
         onTap: () => Navigator.push(
@@ -308,18 +212,9 @@ class _QuickAccessMenuPageState extends State<QuickAccessMenuPage> {
         ),
       ),
       _ServiceTileData(
-        icon: Icons.calendar_month_outlined,
-        title: 'Event calendar',
-        subtitle: 'Dates & time slots',
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => const EventDateTimePage(),
-          ),
-        ),
-      ),
-      _ServiceTileData(
-        icon: Icons.thunderstorm_outlined,
+        icon: Icons.shield_rounded,
+        iconColor: const Color(0xFFDC2626),
+        iconBgColor: const Color(0xFFFEE2E2),
         title: 'Toofan alert',
         subtitle: 'Raise Your Voice, Stop the Drugs',
         isEmergency: true,
@@ -332,25 +227,19 @@ class _QuickAccessMenuPageState extends State<QuickAccessMenuPage> {
       ),
     ];
 
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: tiles.length,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        mainAxisSpacing: 12,
-        crossAxisSpacing: 12,
-        childAspectRatio: 1.24,
-      ),
-      itemBuilder: (context, index) => _buildServiceTile(tiles[index]),
+    return Column(
+      children: List.generate(tiles.length, (index) {
+        return Padding(
+          padding: EdgeInsets.only(bottom: index == tiles.length - 1 ? 0 : 10),
+          child: _buildServiceTile(tiles[index]),
+        );
+      }),
     );
   }
 
   Widget _buildServiceTile(_ServiceTileData item) {
     final bgColor = item.isEmergency ? _sosBg : _cardBg;
     final borderColor = item.isEmergency ? _sosBorder : _borderColor;
-    final iconBoxColor = item.isEmergency ? _sosRed : _iconTileBg;
-    final iconColor = item.isEmergency ? Colors.white : _deepTeal;
     final titleColor = item.isEmergency ? _sosRed : _textPrimary;
     final subtitleColor = item.isEmergency ? _sosRed : _textSecondary;
 
@@ -361,48 +250,54 @@ class _QuickAccessMenuPageState extends State<QuickAccessMenuPage> {
         onTap: item.onTap,
         borderRadius: BorderRadius.circular(14),
         child: Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
             border: Border.all(color: borderColor),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          child: Row(
             children: [
               Container(
-                width: 34,
-                height: 34,
+                width: 42,
+                height: 42,
                 decoration: BoxDecoration(
-                  color: iconBoxColor,
-                  borderRadius: BorderRadius.circular(9),
+                  color: item.iconBgColor,
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(item.icon, color: iconColor, size: 17),
+                child: Icon(item.icon, color: item.iconColor, size: 22),
               ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    item.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: titleColor,
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w700,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: titleColor,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    item.subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: subtitleColor,
-                      fontSize: 13,
+                    const SizedBox(height: 2),
+                    Text(
+                      item.subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: subtitleColor,
+                        fontSize: 12.5,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 20,
+                color: item.isEmergency ? _sosRed : const Color(0xFF9CA3AF),
               ),
             ],
           ),
@@ -544,6 +439,8 @@ class _QuickAccessMenuPageState extends State<QuickAccessMenuPage> {
 class _ServiceTileData {
   const _ServiceTileData({
     required this.icon,
+    required this.iconColor,
+    required this.iconBgColor,
     required this.title,
     required this.subtitle,
     required this.onTap,
@@ -551,6 +448,8 @@ class _ServiceTileData {
   });
 
   final IconData icon;
+  final Color iconColor;
+  final Color iconBgColor;
   final String title;
   final String subtitle;
   final VoidCallback onTap;

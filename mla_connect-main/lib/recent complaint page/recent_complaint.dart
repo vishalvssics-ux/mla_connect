@@ -4,6 +4,7 @@ import 'package:mla_connect_/navigation/main_shell.dart';
 import 'package:mla_connect_/notification/notification_page.dart';
 import 'package:mla_connect_/providers/complaint_provider.dart';
 import 'package:mla_connect_/voice%20complaint/voice_complaint.dart';
+import 'package:mla_connect_/widgets/app_page_header.dart';
 import 'package:provider/provider.dart';
 
 
@@ -149,8 +150,11 @@ class _RecentComplaintsPageState extends State<RecentComplaintsPage> {
               child: Column(
                 children: [
                   Expanded(
-                    child: SingleChildScrollView(
-                      child: Column(
+                    child: RefreshIndicator(
+                      onRefresh: _loadComplaints,
+                      child: SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           _buildHeader(context),
@@ -204,6 +208,7 @@ class _RecentComplaintsPageState extends State<RecentComplaintsPage> {
                         ],
                       ),
                     ),
+                    ),
                   ),
                   const AppBottomNavBar(selectedIndex: AppNavigation.complaintsTab),
                 ],
@@ -216,98 +221,17 @@ class _RecentComplaintsPageState extends State<RecentComplaintsPage> {
   }
 
   Widget _buildHeader(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [_deepTeal, _deepTealDark],
+    return const Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        DashboardTopBar(showNotificationBell: true),
+        DashboardBannerCard(
+          title: 'Recent complaints',
+          subtitle:
+              'Track grievance progress, officer assignments, and resolution notes.',
+          icon: Icons.assignment_outlined,
         ),
-      ),
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 22),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.14),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.account_balance,
-                  color: Colors.white,
-                  size: 18,
-                ),
-              ),
-              const SizedBox(width: 11),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'NagarSeva',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w700,
-                        height: 1.2,
-                      ),
-                    ),
-                    SizedBox(height: 2),
-                    Text(
-                      'Ward 12 \u2022 Shivaji Nagar',
-                      style: TextStyle(
-                        color: Color(0xFFC7DFEE),
-                        fontSize: 13,
-                        height: 1.2,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              _HeaderCircleButton(
-                icon: Icons.accessibility_new_rounded,
-                onTap: () => _showSnack(context, 'Accessibility options opened'),
-              ),
-              const SizedBox(width: 8),
-              _HeaderCircleButton(
-                icon: Icons.notifications_none_rounded,
-                showDot: true,
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const NotificationsPage(),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          const Text(
-            'Recent complaints',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 22.5,
-              fontWeight: FontWeight.w500,
-              letterSpacing: -0.3,
-            ),
-          ),
-          const SizedBox(height: 6),
-          const Text(
-            'Track grievance progress, officer assignments, and resolution notes.',
-            style: TextStyle(
-              color: Color(0xFFCDE1EE),
-              fontSize: 13.5,
-              height: 1.4,
-            ),
-          ),
-        ],
-      ),
+      ],
     );
   }
 

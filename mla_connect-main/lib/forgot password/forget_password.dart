@@ -358,7 +358,6 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             style: TextStyle(
               color: Colors.white,
               fontSize: 28,
-              fontFamily: 'Georgia', // Matches the serif look in the design
               fontWeight: FontWeight.w500,
             ),
           ),
